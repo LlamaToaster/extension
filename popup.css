@@ -413,7 +413,7 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .mode[data-mode="off"] .mode-pointer { transform: rotate(-90deg); }
 .mode[data-mode="auto"] .mode-pointer { transform: rotate(125deg); }
 .mode .toggle-label { position: absolute; white-space: nowrap; }
-.mode[data-mode="off"] .toggle-label[data-mode="off"] { color: var(--fg-2); }
+.mode[data-mode="off"] .toggle-label[data-mode="off"] { color: var(--fg); }
 /* Top right of the mode block, beside the knob. */
 .mode-note { margin: 0 0 0 auto; padding-left: 12px; align-self: flex-start; min-width: 0; text-align: right; font-size: 12px; line-height: 1.3; color: var(--muted); }
 .ctx-row { align-items: baseline; }
@@ -423,13 +423,14 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .toggle-label {
   background: none; border: 0; padding: 2px;
   font: 600 15px/1 "Barlow Condensed", "Barlow", sans-serif; letter-spacing: 0.08em; text-transform: uppercase;
-  /* Same colour as the "Fit check" heading, on or off. */
-  color: var(--muted);
-  transition: text-shadow 0.12s ease-out;
+  /* Brighter than the "Fit check" heading so the words read at a glance. */
+  color: var(--fg-2);
+  transition: text-shadow 0.12s ease-out, color 0.12s ease-out;
 }
 .mode[data-mode="manual"] .toggle-label[data-mode="manual"],
 .mode[data-mode="auto"] .toggle-label[data-mode="auto"] {
-  /* On: the letters don't change at all, only an orange glow around them. */
+  /* On: brightest, with an orange glow around the letters. */
+  color: var(--fg);
   text-shadow: var(--key-glow);
 }
 /* What each mode does: a popup on hover (or keyboard focus). Anchored to the

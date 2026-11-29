@@ -602,8 +602,8 @@ let sliderDragging = false;
 
 const MODE_NOTES: Record<Settings["mode"], string> = {
   off: "Hugging Face pages are left untouched",
-  manual: "Check by clicking the toaster",
-  auto: "Every GGUF page is checked as it opens",
+  manual: "Click the toaster on the model page to start",
+  auto: "Starts by itself when a model page opens",
 };
 /** Clicking the knob turns it one stop: Off → Manual → Auto → Off. */
 const NEXT_MODE: Record<Settings["mode"], Settings["mode"]> = { off: "manual", manual: "auto", auto: "off" };
