@@ -2,7 +2,7 @@
 // which ends with the MTP note. With "More details" on (the popup's checkbox and
 // the page's), the tooltip shows the verdict, the model and the context, and a
 // table of where the memory goes (tipTable).
-import { gbCell, nearLimit, type FitAnswer, type FitRow, type FitTable } from "./fit";
+import { gbCell, type FitAnswer, type FitRow, type FitTable } from "./fit";
 
 export function tipText(answer: Pick<FitAnswer, "headline" | "details">, moreDetails: boolean): string {
   return moreDetails && answer.details.length > 0 ? [answer.headline, ...answer.details].join("\n") : answer.headline;
@@ -42,10 +42,10 @@ export function tipTable(doc: Document, verdict: string, t: FitTable): HTMLEleme
   for (const c of t.cols) head.append(el(doc, "th", undefined, c));
   table.append(head);
 
-  const addRow = (r: FitRow, cls: string | undefined, fmt: (v: number | null) => string, mark?: (i: number) => boolean) => {
+  const addRow = (r: FitRow, cls: string | undefined, fmt: (v: number | null) => string) => {
     const tr = el(doc, "tr", cls);
     tr.append(el(doc, "th", undefined, r.label));
-    r.cells.forEach((v, i) => tr.append(el(doc, "td", mark?.(i) ? "lt-tip-near" : undefined, i < t.cols.length && (v != null || r !== t.limit) ? fmt(v) : "")));
+    r.cells.forEach((v, i) => tr.append(el(doc, "td", undefined, i < t.cols.length && (v != null || r !== t.limit) ? fmt(v) : "")));
     table.append(tr);
   };
   for (const r of t.counts) addRow(r, undefined, (v) => (v == null ? "—" : String(v)));
@@ -55,7 +55,7 @@ export function tipTable(doc: Document, verdict: string, t: FitTable): HTMLEleme
   gbRule.append(gbCellEl);
   table.append(gbRule);
   for (const r of t.memory) addRow(r, undefined, gbCell);
-  addRow(t.used, "lt-tip-used", gbCell, (i) => nearLimit(t.used.cells[i], t.limit.cells[i] ?? null));
+  addRow(t.used, "lt-tip-used", gbCell);
   addRow(t.limit, "lt-tip-limit", gbCell);
   root.append(table);
   return root;
