@@ -40,7 +40,6 @@
 .lt-tip-rule td { padding: 3px 0 1px; font-size: 11px; text-align: left; border-bottom: 1px solid #4b5563; }
 .lt-tip-table tr.lt-tip-rule + tr > * { padding-top: 2px; }
 .lt-tip-used > * { font-weight: 700 !important; border-top: 1px solid #4b5563; padding-top: 2px !important; }
-.lt-tip-used .lt-tip-near { color: #f59e0b; }
 .lt-tip::after {
   content: "";
   position: absolute;

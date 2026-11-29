@@ -308,8 +308,3 @@ export function tableLines(t: FitTable | null): string[] {
   lines.push(`Limit${many ? ` (${t.cols.slice(0, 2).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GB`);
   return lines;
 }
-
-/** Whether a device's Used is close to its Limit (over 85%), for the tooltip's highlight. */
-export function nearLimit(used: number | null, limit: number | null): boolean {
-  return used != null && limit != null && limit > 0 && used > 0.85 * limit;
-}
