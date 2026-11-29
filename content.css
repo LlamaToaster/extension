@@ -28,6 +28,19 @@
   /* A long unbroken word (a file name, a path) wraps instead of running out of the box. */
   overflow-wrap: break-word;
 }
+/* More details: verdict, model and context, then where the memory goes. */
+.lt-tip-detail { white-space: normal; }
+.lt-tip-verdict { font-weight: 700; margin-bottom: 4px; }
+.lt-tip-facts { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; margin-bottom: 6px; }
+.lt-tip-k, .lt-tip-head th, .lt-tip-unit, .lt-tip-limit { color: #9ca3af; }
+.lt-tip-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lt-tip-table th, .lt-tip-table td { padding: 0 0 0 14px; font-weight: 400; text-align: right; }
+.lt-tip-table th:first-child { padding-left: 0; text-align: left; }
+.lt-tip-head th { font-size: 12px; }
+.lt-tip-rule td { padding: 3px 0 1px; font-size: 11px; text-align: left; border-bottom: 1px solid #4b5563; }
+.lt-tip-table tr.lt-tip-rule + tr > * { padding-top: 2px; }
+.lt-tip-used > * { font-weight: 700 !important; border-top: 1px solid #4b5563; padding-top: 2px !important; }
+.lt-tip-used .lt-tip-near { color: #f59e0b; }
 .lt-tip::after {
   content: "";
   position: absolute;
