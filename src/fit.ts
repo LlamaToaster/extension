@@ -3,16 +3,15 @@
 // three-level rule (shared/fitLevel.ts), and the bread grade drawn from it
 // (shared/fitGrade.ts, shared/breadMarks.ts) -- the Models page's marks.
 
-import { simulateFit, type FitSimPoint } from "../shared/fitSimulate";
+import { blockCaches, simulateFit, type FitSimPoint } from "../shared/fitSimulate";
 import { fitLevel, type FitLevel, type FitMemory } from "../shared/fitLevel";
 import { KV_TYPE_UNITS, type FitPoint } from "../shared/fitParams";
 import { FIT_MARKS } from "../shared/fitLevel";
-import { ctxShort, fitGrade, fitGradeLabel, type FitGrade, type FitScale } from "../shared/fitGrade";
+import { ctxShort, fitGrade, type FitGrade, type FitScale } from "../shared/fitGrade";
 import type { ModelFacts } from "./hfHeader";
-import { fileLayersLabel, mtpNote, offloadTotalNote } from "./layers";
+import { mtpNote, transformerLayers } from "./layers";
 import type { MemoryPicture } from "./hardware";
 import type { Settings } from "./settings";
-import { ctxLabel } from "./settings";
 
 export { FIT_MARKS };
 
@@ -22,15 +21,46 @@ export interface FitAnswer {
   grade: FitGrade | null;
   scale: FitScale;
   mark: string;
+  /** The verdict alone ("Partial GPU offload"): the detailed tooltip's title. */
+  verdict: string;
+  /** The verdict + the MTP note: the one-line hover text. */
   headline: string;
+  /** The detailed figures as plain lines (the web page; the extension draws `table`). */
   details: string[];
+  /** The detailed figures: the model, the context and where the memory goes. */
+  table: FitTable | null;
   /** The context actually checked (capped at the model's maximum context). */
   ctx: number;
   ctxCapped: boolean;
   sim: FitSimPoint | null;
 }
 
-const gb = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
+/** One row of the memory table: a cell per column, null for "—". */
+export interface FitRow {
+  label: string;
+  cells: (number | null)[];
+}
+
+/** The detailed tooltip: what the model is, the context checked, and a table
+ * whose rows say what the memory is made of and whose columns say where it
+ * goes (VRAM / RAM / Total, or one Memory column for a single pool). */
+export interface FitTable {
+  model: string;
+  context: string;
+  cols: string[];
+  /** Layer and expert counts (none on a single pool). */
+  counts: FitRow[];
+  /** MiB: weights, KV cache, compute, buffers. */
+  memory: FitRow[];
+  used: FitRow;
+  /** What each device holds; null under Total. */
+  limit: FitRow;
+}
+
+const MIB = 1048576;
+const UBATCH = 512;
+// fitSimulate's host compute buffer beside the mask (its HOST_COMPUTE_MIB).
+const HOST_COMPUTE_MIB = 16;
 
 function bytesPerElement(type: string): number {
   return (KV_TYPE_UNITS[type] ?? 64) / 32;
@@ -150,7 +180,7 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   };
 
   const first = at(ctx);
-  if (!first) return { level: null, grade: null, scale, mark: "⚠️", headline: "The check could not finish", details: [], ctx, ctxCapped, sim: null };
+  if (!first) return { level: null, grade: null, scale, mark: "⚠️", verdict: "The check could not finish", headline: "The check could not finish", details: [], table: null, ctx, ctxCapped, sim: null };
   const { sim, level } = first;
 
   // Grades 5 and 2 need the maximum context to fit as fully as this one.
@@ -162,59 +192,123 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   }
   const grade = fitGrade({ level, point: sim, scale, fitsAtTrained });
 
-  const details: string[] = [];
-  if (hasDevice) {
-    details.push(`${mem.kind === "unified" ? "Unified memory" : "VRAM"}: needs ${gb(sim.dev_used_mib)} of ${gb(freeMib)} ${budget.freeLabel}, keeping ${gb(marginMib)} free${budget.marginNote}`);
-  }
-  if (budget.ramFreeMib != null) details.push(`RAM: needs ${gb(sim.host_used_mib)} of ${gb(budget.ramFreeMib)} ${budget.ramFreeLabel}, keeping ${gb(budget.ramMarginMib)} free${budget.ramMarginNote}`);
-  else details.push(`RAM: needs ${gb(sim.host_used_mib)}`);
-  if (hasDevice) {
-    details.push(`Layers on the GPU: ${sim.layers_gpu} of ${sim.layers_total} (${offloadTotalNote(facts)})${sim.overflow_layers > 0 ? `, experts of ${sim.overflow_layers} layers in RAM` : ""}`);
-  }
-  details.push(`KV cache: ${gb(sim.kv_mib)} (f16) · compute buffer ${gb(sim.compute_mib)}`);
-  details.push(`Context: ${ctx.toLocaleString("en-US")} tokens${ctxCapped ? ` (the model's maximum; you picked ${ctxLabel(s.ctx)})` : ""}`);
-  details.push(`File: ${gb(facts.totalBytes / 1048576)}${facts.shards.length > 1 ? ` in ${facts.shards.length} parts` : ""}, ${fileLayersLabel(facts)}`);
+  const table = fitTable(facts, mem, budget, sim, ctx, freeMib);
+  const verdict = grade != null ? verdictLabel(scale, grade, ctx) : "The check could not finish";
 
   return {
     level,
     grade,
     scale,
     mark: level ? FIT_MARKS[level] : "⚠️",
-    headline: (grade != null ? breadHeadline(scale, grade, sim, ctx, facts.trainedCtx) : headline(level, sim, mem)) + mtpNote(facts),
-    details,
+    verdict,
+    headline: verdict + mtpNote(facts),
+    details: tableLines(table),
+    table,
     ctx,
     ctxCapped,
     sim,
   };
 }
 
-function breadHeadline(scale: FitScale, grade: FitGrade, p: FitSimPoint, ctx: number, trained: number | null | undefined): string {
-  // Partial offload names the exact layer count instead of the grade's band.
-  if (scale === "gpu" && (grade === 1 || grade === 2)) return `Partial offload: ${p.layers_gpu} of ${p.layers_total} layers on the GPU${p.overflow_layers > 0 ? `, ${expertsNote(p.overflow_layers, p.layers_gpu)}` : ""}`;
-  const label = fitGradeLabel(scale, grade, "yours");
-  let detail: string | null = null;
-  if (grade === 0) detail = null;
-  else if (scale === "ram" || grade === 4 || grade === 5) detail = grade === 5 || (scale === "ram" && grade === 2) ? (trained ? ctxShort(trained) : null) : `${ctxShort(ctx)}${trained ? ` of ${ctxShort(trained)}` : ""}`;
-  else if (grade === 3) detail = `experts of ${p.overflow_layers} layers in RAM`;
-  else detail = `${p.layers_gpu} of ${p.layers_total} layers on the GPU`;
-  return detail ? `${label} (${detail})` : label;
+/** The verdict for a bread grade. The context is named only when the model
+ * fits at it but not at its maximum. */
+export function verdictLabel(scale: FitScale, grade: FitGrade, ctx: number): string {
+  if (grade === 0) return "Not enough memory";
+  if (scale === "ram") return grade === 2 ? "Fits in memory" : `Fits in memory · ${ctxShort(ctx)}`;
+  if (grade === 5) return "Full GPU offload";
+  if (grade === 4) return `Full GPU offload · ${ctxShort(ctx)}`;
+  if (grade === 3) return "Full GPU offload · experts in RAM";
+  return "Partial GPU offload";
 }
 
-// The output layer has no experts, so every GPU block's experts are in RAM
-// once the overflow covers layers_gpu - 1.
-function expertsNote(overflow: number, layersGpu: number): string {
-  return overflow >= layersGpu - 1 ? "all experts in RAM" : `experts of ${overflow} layers in RAM`;
+/** What the model is: its transformer layers, the output layer, the MTP head. */
+function modelLabel(facts: ModelFacts): string {
+  const n = transformerLayers(facts);
+  return facts.mtpLayers ? `${n} layers + MTP head + output` : `${n} layers + output · no MTP head`;
 }
 
-// fitCopy.ts's fitHeadline, for a simulated point.
-function headline(level: FitLevel | null, p: FitSimPoint, mem: MemoryPicture): string {
-  if (level === "fits") return mem.kind === "unified" ? "Fits in unified memory" : mem.kind === "cpu" ? "Fits in RAM" : "Fits in VRAM";
-  if (level === "no_fit") return "Not enough memory: will not run, or will run with degraded speed";
-  if (level === "partial") {
-    if (p.layers_gpu === 0) return "Fits with partial offload: no layers fit on the GPU, it would run on the CPU";
-    if (p.layers_gpu < p.layers_total) return `Fits with partial offload: ${p.layers_gpu} of ${p.layers_total} layers on the GPU`;
-    if (p.overflow_layers > 0) return `Fits with partial offload: experts of ${p.overflow_layers} layers in RAM`;
-    return "Fits with partial offload";
+/**
+ * Splits the simulated placement into what each device holds. fitSimulate
+ * returns per-device totals only (and shared/ is not edited here), so the
+ * parts are rebuilt from the same placement: the KV cache of the GPU's blocks
+ * sits in VRAM, the rest in RAM; the compute buffer is device memory; RAM also
+ * holds the KQ mask and a small host compute buffer. Weights are what remains.
+ */
+export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBudget, sim: FitSimPoint, ctx: number, deviceLimitMib: number): FitTable {
+  const n = facts.nLayer;
+  const onDevice = mem.kind !== "cpu";
+  const blocks = onDevice ? Math.max(0, Math.min(n, sim.layers_gpu - 1)) : 0;
+  const caches = blockCaches(facts.layout, n, ctx);
+  let devKv = 0;
+  for (let i = n - blocks; i < n; i++) devKv += caches.bytes[i] / MIB;
+  devKv = Math.min(devKv, sim.kv_mib);
+  const devCompute = onDevice ? sim.compute_mib : 0;
+  const devWeights = Math.max(0, sim.dev_used_mib - devKv - devCompute);
+  const hostKv = Math.max(0, sim.kv_mib - devKv);
+  const hostBuffers = (facts.layout.no_cache ? 0 : (ctx * UBATCH * 2) / MIB) + HOST_COMPUTE_MIB;
+  const hostWeights = Math.max(0, sim.host_used_mib - hostKv - hostBuffers);
+  const ramLimit = budget.ramFreeMib;
+  const base = { model: modelLabel(facts), context: `${ctx.toLocaleString("en-US")} tokens` };
+  // Under 0.05 GB shows as "—".
+  const cell = (mib: number) => (mib >= 0.05 * 1024 ? mib : null);
+
+  // One pool: unified memory, or no GPU.
+  if (mem.kind !== "vram") {
+    const limit = mem.kind === "unified" ? Math.max(deviceLimitMib, ramLimit ?? 0) : ramLimit;
+    return {
+      ...base,
+      cols: ["Memory"],
+      counts: [],
+      memory: [
+        { label: "Weights", cells: [cell(devWeights + hostWeights)] },
+        { label: "KV cache", cells: [cell(sim.kv_mib)] },
+        { label: "Compute", cells: [cell(devCompute)] },
+        { label: "Buffers", cells: [cell(hostBuffers)] },
+      ],
+      used: { label: "Used", cells: [sim.dev_used_mib + sim.host_used_mib] },
+      limit: { label: "Limit", cells: [limit || null] },
+    };
   }
-  return "The check could not finish";
+
+  const counts: FitRow[] = [{ label: "Layers", cells: [sim.layers_gpu, sim.layers_total - sim.layers_gpu, sim.layers_total] }];
+  const expertBlocks = facts.breakdown.moe.map((x) => x > 0);
+  const totalExperts = expertBlocks.filter(Boolean).length;
+  if (totalExperts > 0) {
+    // GPU blocks are the last `blocks`; the last `overflow_layers` of them keep their experts in RAM.
+    let gpuExperts = 0;
+    for (let i = n - blocks; i < n - Math.min(sim.overflow_layers, blocks); i++) if (expertBlocks[i]) gpuExperts++;
+    counts.push({ label: "Experts", cells: [gpuExperts, totalExperts - gpuExperts, totalExperts] });
+  }
+  const row = (label: string, d: number, h: number): FitRow => ({ label, cells: [cell(d), cell(h), cell(d + h)] });
+  return {
+    ...base,
+    cols: ["VRAM", "RAM", "Total"],
+    counts,
+    memory: [row("Weights", devWeights, hostWeights), row("KV cache", devKv, hostKv), row("Compute", devCompute, 0), row("Buffers", 0, hostBuffers)],
+    used: { label: "Used", cells: [sim.dev_used_mib, sim.host_used_mib, sim.dev_used_mib + sim.host_used_mib] },
+    limit: { label: "Limit", cells: [deviceLimitMib || null, ramLimit, null] },
+  };
+}
+
+/** A GB cell: one decimal, "—" for nothing. */
+export function gbCell(mib: number | null): string {
+  return mib == null ? "—" : (mib / 1024).toFixed(1);
+}
+
+/** The table as plain lines, for a page that shows text. */
+export function tableLines(t: FitTable | null): string[] {
+  if (!t) return [];
+  const lines = [`Model: ${t.model}`, `Context: ${t.context}`];
+  const many = t.cols.length > 1;
+  const head = many ? ` (${t.cols.join(" / ")})` : "";
+  for (const r of t.counts) lines.push(`${r.label}${head}: ${r.cells.map((c) => c ?? "—").join(" / ")}`);
+  for (const r of [...t.memory, t.used]) lines.push(`${r.label}${head}: ${r.cells.map(gbCell).join(" / ")} GB`);
+  const limit = many ? t.limit.cells.slice(0, 2) : t.limit.cells;
+  lines.push(`Limit${many ? ` (${t.cols.slice(0, 2).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GB`);
+  return lines;
+}
+
+/** Whether a device's Used is close to its Limit (over 85%), for the tooltip's highlight. */
+export function nearLimit(used: number | null, limit: number | null): boolean {
+  return used != null && limit != null && limit > 0 && used > 0.85 * limit;
 }

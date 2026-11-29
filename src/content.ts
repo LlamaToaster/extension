@@ -13,7 +13,7 @@ import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore }
 import { fetchHfVramMib, hfCheckDue, signedInUsername } from "./hfProfile";
 import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
-import { tipText } from "./tooltip";
+import { tipTable, tipText } from "./tooltip";
 import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
 import { mapChipFiles } from "./fileMap";
 import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
@@ -190,10 +190,14 @@ function resolveSaved(store: VramStore) {
 
 // Hugging Face-style tooltip: a dark rounded bubble with an arrow, above the mark.
 let tip: HTMLDivElement | null = null;
+// The answer behind each mark, for the detailed tooltip's table.
+const tipAnswers = new WeakMap<HTMLElement, FitAnswer>();
 function showTip(m: HTMLElement) {
   if (!m.dataset.tip) return;
   tip ??= Object.assign(document.createElement("div"), { className: "lt-tip" });
-  tip.textContent = m.dataset.tip;
+  const answer = tipAnswers.get(m);
+  if (settings.moreDetails && answer?.table) tip.replaceChildren(tipTable(document, answer.verdict, answer.table));
+  else tip.textContent = m.dataset.tip;
   document.body.append(tip);
   const r = m.getBoundingClientRect();
   const t = tip.getBoundingClientRect();
@@ -217,7 +221,9 @@ function renderChip(c: Chip) {
   if (c.state === "error") {
     m.textContent = "⚠️";
     m.dataset.tip = c.error ?? "Could not read this file";
+    tipAnswers.delete(m);
   } else if (c.answer) {
+    tipAnswers.set(m, c.answer);
     // Built from constants in shared/breadMarks.ts, never from page content.
     if (c.answer.grade != null) setHtml(m, gradeSvg(c.answer.scale, c.answer.grade, { px: 14, dark: pageIsDark() }));
     else m.textContent = c.answer.mark;
