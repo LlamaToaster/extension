@@ -85,15 +85,22 @@ function gpuBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | nu
   return { freeMib: mem.deviceFreeMib, marginMib: s.marginMib, marginNote: "", freeLabel: "available" as const };
 }
 
+/** The Keep free setting that applies to RAM. Unified memory is one pool with
+ * one lever (the GPU's), so the same amount stays free of the whole pool too. */
+export function ramMarginSetting(mem: MemoryPicture, s: Settings): { mode: Settings["ramMarginMode"]; mib: number } {
+  return mem.kind === "unified" ? { mode: s.marginMode, mib: s.marginMib } : { mode: s.ramMarginMode, mib: s.ramMarginMib };
+}
+
 /** RAM follows the GPU's rule: "in use now" keeps free what other apps held
  * when the check started; a fixed amount is kept free of the whole RAM. */
 function ramBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | null) {
   const total = mem.ramTotalMib;
   if (total == null) return { ramFreeMib: null, ramMarginMib: 0, ramMarginNote: "", ramFreeLabel: "total" as const };
-  if (s.ramMarginMode === "current") {
+  const margin = ramMarginSetting(mem, s);
+  if (margin.mode === "current") {
     return { ramFreeMib: total, ramMarginMib: ramInUseMib(mem) ?? 0, ramMarginNote: " (in use now)", ramFreeLabel: "total" as const };
   }
-  return { ramFreeMib: total, ramMarginMib: s.ramMarginMib, ramMarginNote: "", ramFreeLabel: "total" as const };
+  return { ramFreeMib: total, ramMarginMib: margin.mib, ramMarginNote: "", ramFreeLabel: "total" as const };
 }
 
 /** Which bread scale this machine grades on. */
