@@ -12,10 +12,12 @@ Works in Chromium browsers (Chrome, Edge, Brave). It runs only on `https://huggi
 
 The "Hardware compatibility" heading above the GGUF quants becomes **"Will it fit? Click the toaster to check."** in Hugging Face's own style, with the toaster icon next to it.
 
-- **Manual** mode (default): nothing is read until you click the toaster. **Auto** mode checks every GGUF page as it opens.
+- Three modes, set with the knob in the popup: **Manual** (default) reads nothing until you click the toaster, **Auto** checks every GGUF page as it opens, and **Off** leaves Hugging Face pages alone (no toaster, no marks, nothing read).
+- In Manual mode, a repo you checked before shows its marks again when you reload the page, straight from the cache: nothing is downloaded, and files not read yet wait for the toaster.
 - While the headers are read, the toaster's dial turns and the line says how far it is ("Toasting… read 2 of 26 quants"). When done it reads "Checked for this machine. Click to check again."
-- Under it: what the model is (`Dense` or `MoE`, layer count, **max context**, from the header) and a **context slider** on the page. It is the same setting as the popup's slider; moving either moves the other, and every chip is re-marked at once.
-- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the figures: VRAM and RAM needed against what is available (and how much is kept free), layers on the GPU, KV cache and compute buffer, the context checked, file size and parts.
+- Under it: what the model is (`Dense` or `MoE`, layer count, **max context**, from the header) and a **context slider** on the page. It is the same setting as the popup's slider; moving either moves the other, and every chip is re-marked at once. A **More details** checkbox (the same setting as the popup's) turns the hover text from a one-line headline into every figure of the fit.
+- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the figures: VRAM and RAM needed against what is available (and how much is kept free), layers on the GPU (and the MTP head, if the quant keeps one), KV cache and compute buffer, the context checked, file size and parts. MTP heads and DFlash, DSpark and EAGLE3 drafts are not models: they get Hugging Face-style badges instead of a mark and nothing is read for them.
+- **A memory notice** under the quant list says how far to trust the marks, in one of three colours: green when the memory used for the fit is free right now, yellow when only part of it is (or when free VRAM can't be read, so the whole card counts as free), red when no safety margin is kept. It stays hidden until the memory has been read. **Hide** on the notice, or "Hide memory notices" in the popup, turns it off.
 
 ### The marks
 
@@ -36,16 +38,18 @@ CPU-only machines and integrated GPUs on ordinary DDR (where the GPU barely help
 
 ### The popup
 
-Click the toolbar button. The **Side panel** button docks the same page in Chrome's side panel (the toolbar button then opens the panel); **Use popup** undoes it.
+Click the toolbar button. The **Side panel** button docks the same page in Chrome's side panel (the toolbar button then opens the panel); **Use popup** undoes it. The header's theme button switches between night (default) and day.
 
-- **Fit check**: the Manual / Auto lever, the context slider (1k to 10M tokens, capped at each model's maximum), and a note that the figures are estimates.
+- **Fit check**: the **Off / Manual / Auto** knob (click it to turn one stop, or click a word; hover a word for what it does), the context slider (1k to 10M tokens, capped at each model's maximum), **More details**, and a note that the figures are estimates.
 - **This machine**:
   - CPU and thread count; RAM free and total, with its **type and speed** (e.g. `DDR4-3733`) when a worker reports them.
   - GPU name and VRAM size (**edit** to override), and the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared memory), or CPU only. On unified memory one Memory bar shows the whole RAM, with the part the GPU can use striped, and one Keep free lever.
   - **VRAM available** (free of total) and a bar for RAM and for VRAM. With a worker, the bar splits into the apps holding the memory.
   - **Keep free**: a lever under each bar sets how much memory the model must leave alone. Any amount from 0 to everything usable, in 0.1 GB steps, with a pull onto the presets (RAM 0 / 2 / 4 / 6 / 8 GB, VRAM 0 / 0.5 / 1 / 1.5 / 2 GB), every whole GB, and **in use now**: what all apps hold when a check starts, captured once so the marks don't move afterwards.
+  - **What if I had more?** replaces the bars with sliders for an imagined RAM and VRAM size, so you can see which quants a bigger machine would run.
   - Without a worker the browser cannot see what other apps use, so the whole card counts as free; the note under the bar says so.
 - **What the marks mean**: the legend.
+- **Hide memory notices**: a checkbox that turns the memory notice on Hugging Face pages off (and back on).
 
 ![The popup, "This machine" panel](store/media/screenshot-3-machine.png)
 
@@ -60,7 +64,8 @@ The KV cache is sized as **f16**, and the context is capped at the model's own m
 ## What a browser can't see
 
 - **Free VRAM.** No browser API reports how much VRAM is free. The card's total is read automatically from WebGPU's memory heaps when Chrome's "WebGPU Developer Features" flag is on (`chrome://flags` or `brave://flags`). The order is: the LlamaToaster worker's measured total, then that browser reading, then the GPU your Hugging Face hardware settings list (read when you are signed in to Hugging Face and open one of its pages), then a size you type. Every size is remembered per GPU, so it is still there when its source is gone. While the size is still unknown, hovering the field shows three ways to get it: install the worker, turn on the flag, or pick your hardware on Hugging Face (the size is read the next time you open a Hugging Face page). The free figure comes only from the LlamaToaster worker's local helper (see below). Without it, "available" is the whole card.
-- **Unified memory** is detected from the GPU name: Apple, Intel iGPU, Radeon integrated graphics. Apple silicon gets about 3/4 of RAM, like Metal's working-set budget. Override the memory type in the popup.
+- **Unified memory** is detected from the GPU name: Apple, Intel iGPU, Radeon integrated graphics. Override the memory type in the popup.
+- **How much of a Mac's memory the GPU may use.** On Apple silicon, Metal caps the GPU's working set (`recommendedMaxWorkingSetSize`) below the installed RAM, and Apple publishes no formula. The extension estimates it from the RAM size and the macOS version, fitted to community measurements and one M1 Pro: before macOS 26 about 2/3 of RAM under 36 GB and 3/4 from 36 GB up; on macOS 26 and later about 74% up to 24 GB, 78% for 32 to 48 GB and 81% from 64 GB. A browser can't see the macOS version, so it uses the older, smaller shares and the popup says the figure is an estimate. With the worker, the limit is read from Metal itself (or from the `iogpu.wired_limit_mb` setting when it is set), and only the macOS version is used when neither is available. To raise the limit: `sudo sysctl iogpu.wired_limit_mb=N`.
 
 ## Measured VRAM through the worker
 
@@ -70,7 +75,7 @@ Chrome reads VRAM internally, and with the "WebGPU Developer Features" flag it g
 |---|---|---|
 | Windows | DXGI (total per adapter) + `GPU Adapter Memory` counters (live usage, all processes) | Intel, AMD, NVIDIA, Qualcomm, any WDDM GPU |
 | Linux | DRM sysfs (`mem_info_vram_*`, xe tile VRAM, i915 `lmem_*`), `nvidia-smi` | AMD, Intel Arc, NVIDIA |
-| macOS | `sysctl hw.memsize` + `vm_stat` | Apple silicon (unified) |
+| macOS | `sysctl hw.memsize` + `vm_stat`; the Metal working-set limit, else `iogpu.wired_limit_mb`; `sw_vers` for the estimate | Apple silicon (unified) |
 
 Only the extension's ID may call the host. The same host reports the installed RAM's type and speed (Windows: `Win32_PhysicalMemory`; macOS: `system_profiler`; Linux: `dmidecode`, which usually needs root, so Linux shows no type) and the apps using the most GPU memory, shown in the popup's bars and never stored. With it, the popup marks VRAM as **measured**, and "free" is the total minus what every app on that GPU uses right now. Integrated GPUs (512 MB carve-out or less) are treated as unified memory. Without a worker, everything falls back to the estimate, and the popup links to the worker install commands.
 
