@@ -41,7 +41,7 @@ Click the toolbar button. The **Side panel** button docks the same page in Chrom
 - **Fit check**: the Manual / Auto lever, the context slider (1k to 10M tokens, capped at each model's maximum), and a note that the figures are estimates.
 - **This machine**:
   - CPU and thread count; RAM free and total, with its **type and speed** (e.g. `DDR4-3733`) when a worker reports them.
-  - GPU name and VRAM size (**edit** to override), and the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared RAM), or CPU only.
+  - GPU name and VRAM size (**edit** to override), and the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared memory), or CPU only. On unified memory one Memory bar shows the whole RAM, with the part the GPU can use striped, and one Keep free lever.
   - **VRAM available** (free of total) and a bar for RAM and for VRAM. With a worker, the bar splits into the apps holding the memory.
   - **Keep free**: a lever under each bar sets how much memory the model must leave alone. Any amount from 0 to everything usable, in 0.1 GB steps, with a pull onto the presets (RAM 0 / 2 / 4 / 6 / 8 GB, VRAM 0 / 0.5 / 1 / 1.5 / 2 GB), every whole GB, and **in use now**: what all apps hold when a check starts, captured once so the marks don't move afterwards.
   - Without a worker the browser cannot see what other apps use, so the whole card counts as free; the note under the bar says so.

@@ -29,6 +29,9 @@ let ramInfo: HelperRam | null = null;
 /** The user clicked "edit" next to the GPU size. */
 let windowId: number | undefined;
 
+/** Unified memory: from this share of RAM up, the GPU counts as reaching all of it (no stripes). */
+const REACH_ALL = 0.95;
+
 /** Apps shown on a bar: RAM from 1 GB, VRAM from 512 MB (smaller ones stay in the grey "in use"). */
 const APP_MIN_MIB = { ram: 1024, vram: 512 } as const;
 /** Barely-there tints so neighbouring apps tell apart; cycled in order of size. */
@@ -154,7 +157,7 @@ async function renderMemory() {
   $("gpu").title = chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the LlamaToaster worker reads the card directly." : "";
   const vram = vramSize(mem);
   if (mem.kind === "vram" && vram != null) parts("gpu", `${name} · ${size(vram)}`);
-  else parts("gpu", mem.kind === "cpu" ? name : mem.kind === "unified" ? `${name} · shared RAM` : name);
+  else parts("gpu", name);
 
   // The size input shows only when it's needed: unknown card or a size set manually.
   const totalInput = $<HTMLInputElement>("vramTotal");
@@ -177,24 +180,38 @@ async function renderMemory() {
 
   // "Auto" says what it found.
   const auto = memoryPicture(gpu, ram, { ...settings, whatIf: false, cpuOnly: false, unifiedOverride: null }, helper, saved).kind;
-  $("kindAuto").textContent = `Auto · ${auto === "vram" ? "Dedicated VRAM" : auto === "unified" ? "Unified (shared RAM)" : "CPU only"}`;
+  $("kindAuto").textContent = `Auto · ${auto === "vram" ? "Dedicated VRAM" : auto === "unified" ? "Unified (shared memory)" : "CPU only"}`;
   $<HTMLSelectElement>("kind").value = settings.cpuOnly ? "cpu" : settings.unifiedOverride == null ? "auto" : settings.unifiedOverride ? "unified" : "vram";
 
 
-  $("availLabel").textContent = mem.kind === "unified" ? "GPU can use" : mem.kind === "cpu" ? "Model memory" : "VRAM";
+  // Unified memory is one pool: one "Memory" bar under the GPU row, on the scale of the whole RAM, with the
+  // part the GPU can reach striped. The RAM bar above it and its lever go; the GPU's lever is the only one.
+  const uni = mem.kind === "unified" && ram != null;
+  $("ramReal").hidden = uni;
+  $("availLabel").textContent = uni ? "Memory" : mem.kind === "unified" ? "GPU can use" : mem.kind === "cpu" ? "Model memory" : "VRAM";
   // CPU only: no GPU memory to describe, so the row goes (RAM has its own above).
   $("vramRow").hidden = mem.kind === "cpu";
   if (mem.kind === "cpu") parts("vramAvail", "");
   else if (mem.vramUnknown) parts("vramAvail", "");
   // Without a reading of what other apps hold, "free" would only repeat the total: show the size alone.
   else if (mem.kind === "vram" && !mem.measured) parts("vramAvail", [size(mem.deviceTotalMib)]);
+  else if (uni) parts("vramAvail", [gb(ram.availableMib)], " free of ", [size(ram.totalMib)], ...(type ? [` · ${type}`] : []));
   else parts("vramAvail", [gb(mem.deviceFreeMib)], " free of ", [size(mem.deviceTotalMib)]);
   // VRAM: free vs in use. LlamaToaster's own llama.cpp counts as in use here.
   // With no size known the bar stays empty (all free) and has no lever (renderKeep hides it without a model).
   if (mem.vramUnknown) setBar("vramBar", 0, 0, 1, []);
+  else if (uni) setBar("vramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
   else setBar("vramBar", 0, deviceInUseMib(mem), mem.deviceTotalMib, mem.measured ? barApps(helper?.apps, APP_MIN_MIB.vram) : []);
   $("vramBar").style.display = mem.kind === "cpu" ? "none" : "";
+  // Stripes up to the GPU's limit; none when it can use (nearly) all of RAM, where they would only cover the bar.
+  const reachShare = uni && ram.totalMib > 0 ? mem.deviceTotalMib / ram.totalMib : 1;
+  const striped = uni && reachShare <= REACH_ALL;
+  $("vramBar").classList.toggle("reach", striped);
+  $("vramBar").querySelector<HTMLElement>("i.reach")!.style.width = `${Math.min(100, reachShare * 100)}%`;
+  $("vramBar").title += striped ? ` · GPU can use up to ${gb(mem.deviceTotalMib)}` : "";
+  $("legendReach").hidden = !striped;
   $("legendLlama").style.display = llamaRam > 0 ? "" : "none";
+  $("legendLlamaText").textContent = uni ? "LlamaToaster" : "LlamaToaster (RAM)";
 
   // The size field's tooltip already says how to get the size: only the worker is offered, folded away
   // on the legend row. Shown while nothing measures free VRAM.
@@ -218,12 +235,16 @@ async function renderMemory() {
   keepModels.ram = ram
     ? { total: ram.totalMib, base: ram.totalMib, inUse: ram.totalMib - ram.availableMib, mode: settings.ramMarginMode, fixed: settings.ramMarginMib, estimate: false }
     : null;
+  const gpuBase = mem.kind === "cpu" ? 0 : deviceBudget(mem, { ...settings, marginMode: "preset" }, null).freeMib;
   keepModels.vram =
     mem.kind === "cpu" || mem.deviceTotalMib <= 0
       ? null
-      : {
+      : uni
+        ? // On the whole-RAM bar: the model may fill what the GPU has free, less what is kept free; "in use now" sits where RAM in use starts.
+          { total: ram.totalMib, base: gpuBase, inUse: Math.max(0, ram.totalMib - mem.deviceFreeMib), mode: settings.marginMode, fixed: settings.marginMib, estimate: false }
+        : {
           total: mem.deviceTotalMib,
-          base: deviceBudget(mem, { ...settings, marginMode: "preset" }, null).freeMib,
+          base: gpuBase,
           inUse: deviceInUseMib(mem),
           mode: settings.marginMode,
           fixed: settings.marginMib,

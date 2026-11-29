@@ -48,9 +48,9 @@
       <div class="fit-head">
         <h2 id="memTitle">This machine</h2>
       </div>
-      <label class="whatif-on" data-tip="What if you had more memory? Slide right to check models against bigger RAM and VRAM."><input type="checkbox" id="whatIfOn" /> What if</label>
+      <label class="whatif-on" data-tip="What if you had more memory? Slide right to check models against bigger RAM and VRAM."><input type="checkbox" id="whatIfOn" /> What if I had more?</label>
       <div class="row"><span class="k">CPU</span><span class="v" id="cpu">…</span></div>
-      <div class="real">
+      <div class="real" id="ramReal">
         <div class="row"><span class="k">RAM</span><span class="v" id="ram">…</span></div>
         <div class="bar" id="ramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i></div>
         <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="RAM to keep free"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
@@ -67,7 +67,7 @@
           <select id="kind" class="sub" aria-label="Memory type">
             <option value="auto" id="kindAuto">Auto</option>
             <option value="vram">Dedicated VRAM</option>
-            <option value="unified">Unified (shared RAM)</option>
+            <option value="unified">Unified (shared memory)</option>
             <option value="cpu">CPU only</option>
           </select>
         </span>
@@ -90,10 +90,10 @@
             </span>
           </span>
         </div>
-        <div class="bar" id="vramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i></div>
+        <div class="bar" id="vramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i><i class="reach"></i></div>
         <div class="keep-track" id="vramKeep" role="slider" tabindex="0" aria-label="GPU memory to keep free"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
         <div class="legend-bar" id="legendBar">
-          <span><b class="sw free"></b>free</span><span><b class="sw other"></b>in use</span><span id="legendLlama"><b class="sw llama"></b>LlamaToaster (RAM)</span>
+          <span><b class="sw free"></b>free</span><span><b class="sw other"></b>in use</span><span id="legendReach" hidden><b class="sw reach"></b>GPU can use</span><span id="legendLlama"><b class="sw llama"></b><span id="legendLlamaText">LlamaToaster (RAM)</span></span>
           <button type="button" class="fold-head worker-head" id="workerHead" aria-expanded="false" aria-controls="workerBody" hidden>
             <span class="legend-title">To read free VRAM automatically</span>
             <span class="chev" aria-hidden="true"></span>

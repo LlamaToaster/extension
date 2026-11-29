@@ -7,7 +7,7 @@
 // every chip is marked at once. Settings live in the extension popup.
 
 import toasterSvg from "virtual:toaster-svg";
-import { deviceBudget, deviceInUseMib, evaluateFit, ramInUseMib, type FitAnswer } from "./fit";
+import { deviceBudget, deviceInUseMib, evaluateFit, ramInUseMib, ramMarginSetting, type FitAnswer } from "./fit";
 import { detectGpu, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
 import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore } from "./vramMemory";
 import { fetchHfVramMib, hfCheckDue, signedInUsername } from "./hfProfile";
@@ -408,7 +408,8 @@ function renderMarginNotice(p: PageState, info: ModelInfo) {
     else if (b.freeMib - b.marginMib > mem.deviceFreeMib + slack) over = true;
   }
   if (b.ramFreeMib != null) {
-    if (settings.ramMarginMode === "preset" && settings.ramMarginMib <= 0) noMargin.push("RAM");
+    const ramMargin = ramMarginSetting(mem, settings);
+    if (ramMargin.mode === "preset" && ramMargin.mib <= 0) noMargin.push("RAM");
     else if (mem.ramAvailableMib != null && b.ramFreeMib - b.ramMarginMib > mem.ramAvailableMib + slack) over = true;
   }
   // A card with no worker reading its free VRAM: the whole card is counted as free.

@@ -29,6 +29,9 @@
   --bar-free: #b9b0a3;
   --bar-other: #4a4239;
   --bar-keep: rgba(11, 9, 7, 0.55);
+  /* Unified memory: soft gold stripes over the part of RAM the GPU can use. */
+  --gpu-reach: rgba(232, 196, 92, 0.25);
+  --gpu-reach-swatch: rgba(232, 196, 92, 0.8);
   --app-0: #554038; --app-1: #3f4d3e; --app-2: #3e4553; --app-3: #574a33;
   --app-hairline: rgba(0, 0, 0, 0.35);
   --app-hover: brightness(1.35);
@@ -92,6 +95,8 @@
   --bar-free: #b3a797;
   --bar-other: #ebe6de;
   --bar-keep: rgba(255, 255, 255, 0.5);
+  --gpu-reach: rgba(201, 151, 15, 0.25);
+  --gpu-reach-swatch: rgba(201, 151, 15, 0.8);
   --app-0: rgba(176, 82, 58, 0.2); --app-1: rgba(70, 140, 70, 0.2); --app-2: rgba(70, 100, 170, 0.2); --app-3: rgba(190, 140, 40, 0.24);
   --app-hairline: rgba(255, 255, 255, 0.85);
   --app-hover: brightness(0.88);
@@ -346,6 +351,12 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
    its label. Where it stands is where the model's share ends; the part of the
    bar right of it (kept free) is dimmed. */
 .bar > i.keep { right: 0; left: auto; background: var(--bar-keep); pointer-events: none; }
+/* Unified memory: the part of RAM the GPU can reach, as soft stripes over the bar (no fill, no tick). */
+.bar > i.reach { left: 0; pointer-events: none; display: none;
+  background: repeating-linear-gradient(135deg, transparent 0, var(--gpu-reach) 1px, var(--gpu-reach) 1.5px, transparent 2.5px, transparent 7px); }
+.bar.reach > i.reach { display: block; }
+/* The legend swatch is 8px: the bar's faint stripes would vanish there, so it draws them stronger. */
+.legend-bar .sw.reach { background: var(--bar-free) repeating-linear-gradient(135deg, transparent 0, var(--gpu-reach-swatch) 0.8px, var(--gpu-reach-swatch) 1.4px, transparent 2.2px, transparent 4px); }
 .bar > i.edge { width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .keep-track { position: relative; height: 24px; margin: -4px 1px 6px; cursor: pointer; user-select: none; touch-action: none; }
 .keep-track:focus-visible { outline: 0; }
