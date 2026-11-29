@@ -64,7 +64,7 @@ describe("the details table", () => {
   it("splits a partial offload between VRAM and RAM, and the parts add up", () => {
     const a = evaluateFit(facts, vram(8), settings);
     expect(a.verdict).toBe("Partial GPU offload");
-    expect(a.headline).toBe("Partial GPU offload · no MTP head");
+    expect(a.headline).toBe(`Partial GPU offload · ${a.sim!.layers_gpu} of 49 layers · no MTP head`);
     const t = a.table!;
     expect(t.model).toBe("48 layers + output · no MTP head");
     expect(t.context).toBe("65,536 tokens");
