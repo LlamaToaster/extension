@@ -38,18 +38,19 @@ CPU-only machines and integrated GPUs on ordinary DDR (where the GPU barely help
 
 ### The popup
 
-Click the toolbar button. The **Side panel** button docks the same page in Chrome's side panel (the toolbar button then opens the panel); **Use popup** undoes it. The header's theme button switches between night (default) and day.
+Click the toolbar button. The **Side panel** button docks the same page in Chrome's side panel (the toolbar button then opens the panel); **Hide sidebar** undoes it. The header's theme button switches between night (default) and day.
 
-- **Fit check**: the **Off / Manual / Auto** knob (click it to turn one stop, or click a word; hover a word for what it does), the context slider (1k to 10M tokens, capped at each model's maximum), **More details**, and a note that the figures are estimates.
+- **Fit check**: the **Off / Manual / Auto** knob (click it to turn one stop, or click a word; hover a word for what it does), the context slider (1k to 10M tokens, capped at each model's maximum), and **More details**.
 - **This machine**:
   - CPU and thread count; RAM free and total, with its **type and speed** (e.g. `DDR4-3733`) when a worker reports them.
   - GPU name and VRAM size (**edit** to override), and the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared memory), or CPU only. On unified memory one Memory bar shows the whole RAM, with the part the GPU can use striped, and one Keep free lever.
-  - **VRAM available** (free of total) and a bar for RAM and for VRAM. With a worker, the bar splits into the apps holding the memory.
+  - **VRAM** (free of total) and a bar for RAM and for VRAM. On unified memory the row is called **Memory** and its one bar covers all of RAM. With a worker, the bars split into the apps holding the memory: an app's processes together, helper processes under the app's own name ("Brave Browser Helper (Renderer)" counts as Brave Browser).
   - **Keep free**: a lever under each bar sets how much memory the model must leave alone. Any amount from 0 to everything usable, in 0.1 GB steps, with a pull onto the presets (RAM 0 / 2 / 4 / 6 / 8 GB, VRAM 0 / 0.5 / 1 / 1.5 / 2 GB), every whole GB, and **in use now**: what all apps hold when a check starts, captured once so the marks don't move afterwards.
   - **What if I had more?** replaces the bars with sliders for an imagined RAM and VRAM size, so you can see which quants a bigger machine would run.
-  - Without a worker the browser cannot see what other apps use, so the whole card counts as free; the note under the bar says so.
+  - Without a worker the browser cannot see what other apps use, so the whole card counts as free. The memory notice on the Hugging Face page says so, and the popup offers the worker install (**To read free VRAM automatically**, beside the legend).
 - **What the marks mean**: the legend.
 - **Hide memory notices**: a checkbox that turns the memory notice on Hugging Face pages off (and back on).
+- A footer note says the figures are calculated from the model files and may be inaccurate, and links to LlamaToaster for an accurate answer.
 
 ![The popup, "This machine" panel](store/media/screenshot-3-machine.png)
 
@@ -65,7 +66,7 @@ The KV cache is sized as **f16**, and the context is capped at the model's own m
 
 - **Free VRAM.** No browser API reports how much VRAM is free. The card's total is read automatically from WebGPU's memory heaps when Chrome's "WebGPU Developer Features" flag is on (`chrome://flags` or `brave://flags`). The order is: the LlamaToaster worker's measured total, then that browser reading, then the GPU your Hugging Face hardware settings list (read when you are signed in to Hugging Face and open one of its pages), then a size you type. Every size is remembered per GPU, so it is still there when its source is gone. While the size is still unknown, hovering the field shows three ways to get it: install the worker, turn on the flag, or pick your hardware on Hugging Face (the size is read the next time you open a Hugging Face page). The free figure comes only from the LlamaToaster worker's local helper (see below). Without it, "available" is the whole card.
 - **Unified memory** is detected from the GPU name: Apple, Intel iGPU, Radeon integrated graphics. Override the memory type in the popup.
-- **How much of a Mac's memory the GPU may use.** On Apple silicon, Metal caps the GPU's working set (`recommendedMaxWorkingSetSize`) below the installed RAM, and Apple publishes no formula. The extension estimates it from the RAM size and the macOS version, fitted to community measurements and one M1 Pro: before macOS 26 about 2/3 of RAM under 36 GB and 3/4 from 36 GB up; on macOS 26 and later about 74% up to 24 GB, 78% for 32 to 48 GB and 81% from 64 GB. A browser can't see the macOS version, so it uses the older, smaller shares and the popup says the figure is an estimate. With the worker, the limit is read from Metal itself (or from the `iogpu.wired_limit_mb` setting when it is set), and only the macOS version is used when neither is available. To raise the limit: `sudo sysctl iogpu.wired_limit_mb=N`.
+- **How much of a Mac's memory the GPU may use.** On Apple silicon, Metal caps the GPU's working set (`recommendedMaxWorkingSetSize`) below the installed RAM, and Apple publishes no formula. The extension estimates it from the RAM size and the macOS version, fitted to community measurements and one M1 Pro: before macOS 26 about 2/3 of RAM under 36 GB and 3/4 from 36 GB up; on macOS 26 and later about 74% up to 24 GB, 78% for 32 to 48 GB and 81% from 64 GB. A browser can't see the macOS version, so it uses the older, smaller shares and the popup says the figure is an estimate (hover **GPU can use** in the legend). With the worker, the limit is read from Metal itself (or from the `iogpu.wired_limit_mb` setting when it is set), and only the macOS version is used when neither is available. To raise the limit: `sudo sysctl iogpu.wired_limit_mb=N`.
 
 ## Measured VRAM through the worker
 
@@ -77,11 +78,13 @@ Chrome reads VRAM internally, and with the "WebGPU Developer Features" flag it g
 | Linux | DRM sysfs (`mem_info_vram_*`, xe tile VRAM, i915 `lmem_*`), `nvidia-smi` | AMD, Intel Arc, NVIDIA |
 | macOS | `sysctl hw.memsize` + `vm_stat`; the Metal working-set limit, else `iogpu.wired_limit_mb`; `sw_vers` for the estimate | Apple silicon (unified) |
 
-Only the extension's ID may call the host. The same host reports the installed RAM's type and speed (Windows: `Win32_PhysicalMemory`; macOS: `system_profiler`; Linux: `dmidecode`, which usually needs root, so Linux shows no type) and the apps using the most GPU memory, shown in the popup's bars and never stored. With it, the popup marks VRAM as **measured**, and "free" is the total minus what every app on that GPU uses right now. Integrated GPUs (512 MB carve-out or less) are treated as unified memory. Without a worker, everything falls back to the estimate, and the popup links to the worker install commands.
+Only the extension's ID may call the host. The same host reports the installed RAM's type and speed (Windows: `Win32_PhysicalMemory`; macOS: `system_profiler`; Linux: `dmidecode`, which usually needs root, so Linux shows no type) and the apps using the most memory, shown in the popup's bars and never stored: the GPU memory each app holds where the driver names processes (Windows, and NVIDIA on Linux), and the RAM each app holds (Windows: private working set, as in Task Manager; macOS: memory footprint, as in Activity Monitor, read with `top`; Linux: resident size). With it, the popup marks VRAM as **measured**, and "free" is the total minus what every app on that GPU uses right now. Integrated GPUs (512 MB carve-out or less) are treated as unified memory. Without a worker, everything falls back to the estimate, and the popup links to the worker install commands.
 
 ## Install
 
-The extension is not on the Chrome Web Store yet; build it and load it unpacked:
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/llamatoaster/lmgiomdgkifkclhigbnagcafibbegjmg); Edge and Brave can install from the same page.
+
+To build it yourself instead, load it unpacked:
 
 ```bash
 npm install
@@ -90,7 +93,7 @@ npm run build      # -> dist/
 
 Open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick `dist/`. To pick up a rebuild, click the reload icon on the extension's card.
 
-The unpacked build carries a `key` in `manifest.json`, which fixes its ID so the native-messaging host (registered by the worker) accepts it.
+The unpacked build carries a `key` in `manifest.json`, which fixes its ID so the native-messaging host (registered by the worker) accepts it. The worker accepts both this ID and the Web Store build's.
 
 ## Develop
 
