@@ -1,6 +1,6 @@
 # LlamaToaster browser extension: Privacy Policy
 
-Last updated: 25 November 2026
+Last updated: 30 November 2026
 
 LlamaToaster ("the extension") tells you whether a GGUF model on a Hugging Face model page fits your computer's memory. It runs entirely in your browser. **The extension has no server of its own: it does not send any data to the developer or to any analytics, advertising or tracking service.**
 
@@ -12,7 +12,7 @@ LlamaToaster ("the extension") tells you whether a GGUF model on a Hugging Face 
 | The GGUF file header (metadata and tensor list, about 6 MB per file, read with HTTP range requests; never the model weights) | `huggingface.co` and its file hosts (`*.hf.co`) | To compute the memory a quant needs | Stays in your browser; cached locally |
 | RAM size and free RAM, CPU model and thread count | Chrome's `system.memory` and `system.cpu` APIs | To compare against the model's size | Stays in your browser |
 | GPU name | The browser's WebGL/WebGPU interface | To look up the GPU's VRAM size | Stays in your browser |
-| VRAM size and usage, installed RAM type and speed, and the names of apps using GPU memory | **Optional.** The LlamaToaster worker's local "native messaging" helper, only if you installed the worker on this computer | To measure free VRAM instead of estimating it | Shown in the popup only; never stored beyond the RAM type and speed, never transmitted |
+| VRAM size and usage, the memory limit the GPU has on a Mac, installed RAM type and speed, and the names of the apps using the most memory (GPU memory or RAM) | **Optional.** The LlamaToaster worker's local "native messaging" helper, only if you installed the worker on this computer | To measure free VRAM instead of estimating it, and to show in the popup which apps hold the memory | Shown in the popup only; never stored beyond the RAM type and speed, never transmitted |
 | Your settings (mode, context size, amounts of memory to keep free) | You | To remember your choices | Stored locally in `chrome.storage` |
 | Your Hugging Face account name, while you are signed in to Hugging Face in this browser | `huggingface.co`, when you open a Hugging Face page | To read the GPU you picked in your Hugging Face hardware settings, when no worker or browser setting gives the memory | Not stored. Sent only to `huggingface.co`: first to ask who is signed in, then in the address of your public profile's overview page |
 | The VRAM size of each GPU, from the worker, the browser, your Hugging Face profile, or a size you typed | The source named | So the size is still known next time, when that source isn't there | Stored locally in `chrome.storage`, per GPU name |
