@@ -1,105 +1,98 @@
-/* LlamaToaster palette, as the extension's popup.css. */
-@font-face { font-family: "Barlow"; font-weight: 400; src: url("fonts/barlow-400.woff2") format("woff2"); }
-@font-face { font-family: "Barlow"; font-weight: 500; src: url("fonts/barlow-500.woff2") format("woff2"); }
-@font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/barlow-600.woff2") format("woff2"); }
-@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("fonts/barlow-condensed-600.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("fonts/plex-mono-400.woff2") format("woff2"); }
+/* The web page wears the extension's popup.css (copied in by build.mjs);
+   this file only lays it out on a full page. */
 
-:root {
-  --bg: #13100c;
-  --surface: #1b1611;
-  --surface-raised: #262019;
-  --well: #0b0907;
-  --border: #3d3329;
-  --border-strong: #64554a;
-  --fg: #f4efe6;
-  --fg-2: #d2c8b9;
-  --muted: #ab9f8d;
-  --accent: #f5a623;
-  --accent-hover: #ffbb4d;
-  --accent-fg: #1a1305;
-  --danger: #ff7a6b;
-  color-scheme: dark;
+body { width: auto; min-height: 100vh; }
+header .tagline { font-size: 12px; margin-left: auto; }
+header .theme { margin-left: 8px; cursor: pointer; }
+header .gh { margin-left: 8px; }
+
+.layout { display: grid; grid-template-columns: 400px 1fr; max-width: 1180px; margin: 0 auto; }
+.panel { border-right: 1px solid var(--border); min-height: calc(100vh - 69px); }
+main { min-width: 0; }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: 1fr; }
+  .panel { border-right: 0; min-height: 0; }
 }
 
-* { box-sizing: border-box; }
-html, body { margin: 0; }
-body {
-  background: var(--bg);
-  color: var(--fg);
-  font: 15px/1.5 "Barlow", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
+/* Text fields in the popup's look: framed like its number fields. */
+input[type="text"] {
+  background: var(--well); color: var(--fg);
+  border: 1px solid var(--border-strong); border-radius: 6px;
+  font: inherit; padding: 2px 6px;
 }
-h1, h2 { font-family: "Barlow Condensed", "Barlow", sans-serif; font-weight: 600; margin: 0; }
-h1 { font-size: 26px; letter-spacing: 0.01em; line-height: 1.1; }
-h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px; }
-a { color: var(--accent); }
-a:hover { color: var(--accent-hover); }
-.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
-.muted { color: var(--muted); }
-.small { font-size: 13px; }
+input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* The GPU name reads like the popup's plain value until it is clicked. */
+input.plain { background: transparent; border-color: transparent; text-align: right; width: 230px; padding: 0 2px; }
+input.plain:hover { border-color: var(--border); }
+input[type="number"] { width: 70px; }
 
-header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
-header .gh { margin-left: auto; font-size: 14px; text-decoration: none; color: var(--muted); }
-header .gh:hover { color: var(--accent); }
+.hf-in { display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
+.hf-in input { width: 150px; }
+.hf-list { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.hf-list label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); cursor: pointer; width: fit-content; }
+/* The popup's square checkbox with an amber dot. */
+.hf-list input { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin: 0; flex: none; display: grid; place-content: center;
+  background: var(--well); border: 1px solid var(--border-strong); border-radius: 3px; cursor: pointer; }
+.hf-list input::after { content: ""; width: 6px; height: 6px; border-radius: 1px; background: var(--ctx-val); transform: scale(0); transition: transform 0.12s ease; }
+.hf-list input:checked { border-color: var(--ctx-val); }
+.hf-list input:checked::after { transform: scale(1); }
 
-main { max-width: 860px; margin: 0 auto; }
-section { padding: 16px; border-bottom: 1px solid var(--border); }
+#error { margin: 8px 0 0; }
+#legendSec { border-bottom: 0; }
 
-input, select, button { font: inherit; color: inherit; }
-input[type="text"], input[type="number"], select {
-  width: 100%;
-  padding: 7px 9px;
-  background: var(--well);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+footer .ext { margin: 0 0 4px; padding: 8px 10px; border: 1px solid var(--notice-border); border-radius: 8px; background: var(--accent-tint); color: var(--fg-2); font-size: 12px; }
+footer .ext a { color: var(--accent-text); }
 
-.inline { display: flex; gap: 8px; }
-button.primary {
-  flex: none;
-  padding: 7px 16px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  border: 0;
-  border-radius: 4px;
-  font-weight: 600;
-  cursor: pointer;
-}
-button.primary:hover { background: var(--accent-hover); }
-button.link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; }
-button.link:hover { color: var(--accent-hover); }
-.examples { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.error { color: var(--danger); margin: 10px 0 0; }
+/* What if: the imagined sizes replace the machine's rows. */
+#memory:not(.whatif) .wi-in, #memory.whatif .real-in { display: none; }
+#memory h2 { margin-bottom: 6px; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 12px; margin: 10px 0; }
-.grid label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--muted); }
-.grid input, .grid select { color: var(--fg); font-size: 15px; }
+/* Search, as the app's Models page. */
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; padding: 6px 10px; font-size: 15px; }
+.search-opts { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.search-opts select { text-align: left; }
+.search-opts button[hidden] { display: none; }
+#searchMsg { margin-left: auto; }
+.results { border-bottom: 0; }
 
-#ctx { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
-.ticks { position: relative; height: 18px; margin-bottom: 6px; }
-.ticks span { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; white-space: nowrap; }
-.ticks span.tail { transform: translateX(-80%); }
+.repo { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+.repo-head { display: flex; flex-wrap: wrap; width: 100%; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 9px 14px;
+  background: var(--surface); border: 0; color: var(--fg); text-align: left; font-weight: 400; font-size: 14px; }
+.repo-head:hover { background: var(--surface-raised); }
+/* The name keeps its line; the facts wrap under it when the row is narrow. */
+.repo-name { flex: 1 1 16em; min-width: 0; overflow-wrap: break-word; }
+.repo-name a { color: var(--fg); font-weight: 600; text-decoration: none; }
+.repo-name a:hover { color: var(--accent-text); text-decoration: underline; }
+.repo-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 4px; flex: 0 1 auto; font-size: 12px; color: var(--muted); }
+.repo-meta .fact { white-space: nowrap; }
+.repo-meta .fact + .fact::before { content: "· "; }
+.repo-meta .chev { margin-left: 6px; }
+.repo-meta .chev { box-sizing: border-box; width: 7px; height: 7px; border-right: 1.25px solid var(--muted); border-bottom: 1.25px solid var(--muted); transform: rotate(45deg); transition: transform 0.2s ease; }
+.repo.open .repo-meta .chev { transform: translateY(2px) rotate(-135deg); }
+.repo-body { border-top: 1px solid var(--border); background: var(--bg); padding: 4px 0 8px; }
+.repo-body > .note { padding: 0 14px; }
+.repo-facts:empty { display: none; }
 
-.quant { border-bottom: 1px solid var(--border); }
-.quant summary { display: grid; grid-template-columns: 36px minmax(70px, 140px) 70px 1fr; align-items: center; gap: 8px; padding: 7px 2px; cursor: pointer; list-style: none; }
-.quant summary::-webkit-details-marker { display: none; }
-.quant summary:hover { background: var(--surface); }
-.quant .mark { display: flex; justify-content: flex-start; }
-.quant .q { font-weight: 600; overflow-wrap: anywhere; }
-.quant .size { text-align: right; }
-.quant .head { color: var(--fg-2); overflow-wrap: anywhere; }
-.quant .detail { margin: 0 0 8px 46px; padding-left: 18px; }
-.legend-h { margin-top: 18px; }
-.legend { display: grid; grid-template-columns: 22px 1fr; gap: 6px 10px; align-items: center; }
-.legend .mark { display: flex; }
+.tier { display: flex; align-items: flex-start; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--border); }
+.tier:first-of-type { border-top: 0; }
+.tier-label { width: 52px; flex: none; padding-top: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.chip.open { border-color: var(--accent); background: var(--accent-tint); }
+.chip .mark { display: inline-flex; padding: 0; background: none; border: 0; cursor: pointer; }
+.chip .q { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 600; color: var(--fg); text-decoration: none; }
+.chip .q:hover { color: var(--accent-text); text-decoration: underline; }
+.chip .size { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted); }
+.chip .tag { border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 9.5px; color: var(--muted); }
 
-footer { padding: 16px; }
+.verdict { margin: 6px 14px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 13px; }
+.verdict-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.verdict-head .q { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.verdict-head .q::after { content: ":"; }
+.verdict-head .mark { display: inline-flex; }
+.verdict ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.notice { margin: 8px 14px 0 !important; padding: 8px 10px; border: 1px solid var(--notice-border); border-radius: 8px; }
 
-@media (max-width: 560px) {
-  .quant summary { grid-template-columns: 36px 1fr 60px; }
-  .quant .head { grid-column: 2 / -1; }
-  .quant .detail { margin-left: 12px; }
-}
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; font-size: 13px; }
+.pager button:disabled { opacity: 0.4; cursor: default; }

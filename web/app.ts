@@ -12,10 +12,14 @@ import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
 import { CTX_SLIDER_MAX, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
-import { isAuxiliary } from "../src/fileMap";
+import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_SORT_OPTIONS, listHfGgufFiles, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSortField } from "./hfSearch";
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
 import { setHtml } from "../src/trustedHtml";
+import type { HfHardwareItem } from "../src/hfProfile";
+
+import { oauthHandleRedirectIfPresent, oauthLoginUrl } from "@huggingface/hub";
+import { applyTheme, readTheme, saveTheme, type Theme } from "../src/theme";
 
 type MemType = "auto" | "vram" | "unified" | "cpu";
 
@@ -29,9 +33,21 @@ interface Prefs {
   ramGb: number;
   keepVramGb: number;
   keepRamGb: number;
+  query: string;
+  sort: HfSortField;
+  dir: "asc" | "desc";
+  moreDetails: boolean;
+  hideNotices: boolean;
+  whatIf: boolean;
+  whatIfRamGb: number | null;
+  whatIfVramGb: number | null;
+  /** Hugging Face username whose profile hardware is used. */
+  hfUser: string;
+  /** Keys (hwKey) of the profile items left unticked; everything else counts. */
+  hfOff: string[];
 }
 
-const DEFAULT_PREFS: Prefs = { repo: "", ctx: 4096, gpuName: "", vramGb: null, memType: "auto", ramGb: 16, keepVramGb: 1, keepRamGb: 4 };
+const DEFAULT_PREFS: Prefs = { repo: "", ctx: 4096, gpuName: "", vramGb: null, memType: "auto", ramGb: 16, keepVramGb: 1, keepRamGb: 4, hfUser: "", hfOff: [], query: "", sort: "downloads", dir: "desc", moreDetails: false, hideNotices: false, whatIf: false, whatIfRamGb: null, whatIfVramGb: null };
 const STORE_KEY = "lt-web-prefs";
 
 function loadPrefs(): Prefs {
@@ -69,6 +85,9 @@ function settings(): Settings {
     ramMarginMib: Math.round(prefs.keepRamGb * 1024),
     unifiedOverride: prefs.memType === "unified" ? true : prefs.memType === "vram" ? false : null,
     cpuOnly: prefs.memType === "cpu",
+    whatIf: prefs.whatIf,
+    whatIfRamMib: prefs.whatIf && prefs.whatIfRamGb != null ? Math.round(prefs.whatIfRamGb * 1024) : null,
+    whatIfVramMib: prefs.whatIf && prefs.whatIfVramGb != null && prefs.memType !== "unified" ? Math.round(prefs.whatIfVramGb * 1024) : null,
   };
 }
 
@@ -92,103 +111,131 @@ function machine(): MemoryPicture {
   return memoryPicture(gpuInfo(), { totalMib: ramMib, availableMib: ramMib }, settings(), null, typed);
 }
 
-/* ---------- the model ---------- */
+/* ---------- search and the quant table (as the LlamaToaster app's Models page) ---------- */
 
-interface QuantRow {
-  label: string;
-  file: string;
-  size: number | null;
+interface ChipFit {
   facts?: ModelFacts;
   error?: string;
 }
 
-let rows: QuantRow[] = [];
-let loadingNote = "";
-let abort: AbortController | null = null;
+let pages: HfSearchPage[] = [];
+let pageIndex = 0;
+let searching = false;
+let searchEpoch = 0;
+let expandedRepo: string | null = null;
+const filesByRepo = new Map<string, HfFileEntry[] | { error: string }>();
+const chipFits = new Map<string, ChipFit>();
+/** The chip whose details are open, per repo. */
+const openChip = new Map<string, string>();
+const fitKey = (repo: string, file: string) => `${repo}|${file}`;
 
 function parseRepo(input: string): string | null {
   const m = /^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\/([\w.-]+\/[\w.-]+)/i.exec(input.trim()) ?? /^([\w.-]+\/[\w.-]+)\s*$/.exec(input.trim());
   return m ? m[1] : null;
 }
 
-/** "Qwen3-8B-UD-Q4_K_XL.gguf" -> "UD-Q4_K_XL"; split models in a folder use the folder's name. */
-function quantLabel(path: string): string {
-  const base = (path.split("/").pop() ?? path).replace(/-\d{5}-of-\d{5}\.gguf$/i, "").replace(/\.gguf$/i, "");
-  const m = /(?:^|[-_.])((?:UD-)?(?:I?Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32|MXFP4(?:_MOE)?|NVFP4|TQ\d_\d))$/i.exec(base);
-  if (m) return m[1];
-  const folder = path.includes("/") ? path.split("/").slice(-2, -1)[0] : "";
-  return folder || base;
+function setSearchMsg(msg: string) {
+  $("searchMsg").textContent = msg;
 }
 
-async function listGguf(repo: string, signal: AbortSignal): Promise<QuantRow[]> {
-  const res = await fetch(`https://huggingface.co/api/models/${repo}?blobs=true`, { signal });
-  if (res.status === 401 || res.status === 403) throw new Error("This repository is gated or private. The Chrome extension can read it with your Hugging Face session; a web page can't.");
-  if (res.status === 404) throw new Error("Repository not found.");
-  if (!res.ok) throw new Error(`Hugging Face API: HTTP ${res.status}`);
-  const body = (await res.json()) as { siblings?: { rfilename: string; size?: number }[] };
-  const files = (body.siblings ?? []).filter((s) => /\.gguf$/i.test(s.rfilename) && !isAuxiliary(s.rfilename));
-  // A split model is one row: shard 1 stands for it, the rest are read with it.
-  const sizeOf = new Map<string, number>();
-  for (const f of files) {
-    const stem = f.rfilename.replace(/-\d{5}-of-\d{5}\.gguf$/i, "");
-    sizeOf.set(stem, (sizeOf.get(stem) ?? 0) + (f.size ?? 0));
-  }
-  const out: QuantRow[] = [];
-  for (const f of files) {
-    const shard = /-(\d{5})-of-\d{5}\.gguf$/i.exec(f.rfilename);
-    if (shard && Number(shard[1]) !== 1) continue;
-    const stem = f.rfilename.replace(/-\d{5}-of-\d{5}\.gguf$/i, "");
-    out.push({ label: quantLabel(f.rfilename), file: f.rfilename, size: sizeOf.get(stem) || null });
-  }
-  return out.sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
-}
-
-async function toast(repo: string) {
-  abort?.abort();
-  const ctl = new AbortController();
-  abort = ctl;
-  rows = [];
-  loadingNote = "Listing the repository…";
-  setError("");
-  render();
+async function runFreshSearch() {
+  const epoch = ++searchEpoch;
+  searching = true;
+  setSearchMsg("Searching…");
+  expandedRepo = null;
+  renderRepos();
+  // A repo id or link opens that repo straight away, at the top of the results.
+  const direct = parseRepo(prefs.query);
   try {
-    rows = await listGguf(repo, ctl.signal);
-    if (rows.length === 0) throw new Error("No GGUF files in this repository.");
-    let done = 0;
-    loadingNote = `Reading headers: 0 of ${rows.length}`;
-    render();
-    const queue = [...rows];
-    const worker = async () => {
-      for (;;) {
-        const row = queue.shift();
-        if (!row || ctl.signal.aborted) return;
-        try {
-          row.facts = await readModelFacts(repo, row.file, { signal: ctl.signal });
-        } catch (err) {
-          if (ctl.signal.aborted) return;
-          row.error = err instanceof Error ? err.message : String(err);
-        }
-        done++;
-        loadingNote = done < rows.length ? `Reading headers: ${done} of ${rows.length}` : "";
-        render();
+    const page = await searchHfGgufModels(direct ?? prefs.query, prefs.sort, prefs.dir, null);
+    if (epoch !== searchEpoch) return;
+    let directId: string | null = null;
+    if (direct) {
+      directId = page.results.find((r) => r.id.toLowerCase() === direct.toLowerCase())?.id ?? null;
+      if (!directId) {
+        page.results.unshift({ id: direct, downloads: 0, likes: 0, created_at: null, last_modified: null });
+        directId = direct;
       }
-    };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    }
+    pages = [page];
+    pageIndex = 0;
+    setSearchMsg(page.results.length ? "" : "No repos found.");
+    if (directId) void toggleRepo(directId);
   } catch (err) {
-    if (ctl.signal.aborted) return;
-    rows = [];
-    loadingNote = "";
-    setError(err instanceof Error ? err.message : String(err));
+    if (epoch !== searchEpoch) return;
+    setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    if (epoch === searchEpoch) searching = false;
+    renderRepos();
   }
-  render();
 }
 
-/* ---------- drawing ---------- */
+async function goNext() {
+  if (pageIndex + 1 < pages.length) {
+    pageIndex++;
+    renderRepos();
+    return;
+  }
+  const cursor = pages[pageIndex]?.nextCursor;
+  if (!cursor) return;
+  const epoch = searchEpoch;
+  searching = true;
+  renderRepos();
+  try {
+    const page = await searchHfGgufModels(parseRepo(prefs.query) ?? prefs.query, prefs.sort, prefs.dir, cursor);
+    if (epoch !== searchEpoch) return;
+    pages.push(page);
+    pageIndex++;
+  } catch (err) {
+    setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    searching = false;
+    renderRepos();
+  }
+}
 
-function setError(msg: string) {
-  const el = $("error");
-  el.textContent = msg;
-  el.hidden = !msg;
+async function toggleRepo(repo: string) {
+  if (expandedRepo === repo) {
+    expandedRepo = null;
+    renderRepos();
+    return;
+  }
+  expandedRepo = repo;
+  try {
+    history.replaceState(null, "", `?repo=${encodeURIComponent(repo)}`);
+  } catch {
+    // the address just stays as it is
+  }
+  renderRepos();
+  if (filesByRepo.has(repo)) return;
+  try {
+    filesByRepo.set(repo, await listHfGgufFiles(repo));
+  } catch (err) {
+    filesByRepo.set(repo, { error: err instanceof Error ? err.message : String(err) });
+  }
+  renderRepos();
+  void readRepoHeaders(repo);
+}
+
+/** Reads each quant's header (about 6 MB, never the weights), four at a time. */
+async function readRepoHeaders(repo: string) {
+  const files = filesByRepo.get(repo);
+  if (!Array.isArray(files)) return;
+  const queue = groupHfFilesByTier(files).flatMap((t) => t.chips).filter((c) => c.kind === "quant" && !chipFits.has(fitKey(repo, c.file)));
+  const worker = async () => {
+    for (;;) {
+      const chip = queue.shift();
+      if (!chip) return;
+      const key = fitKey(repo, chip.file);
+      try {
+        chipFits.set(key, { facts: await readModelFacts(repo, chip.file) });
+      } catch (err) {
+        chipFits.set(key, { error: err instanceof Error ? err.message : String(err) });
+      }
+      if (expandedRepo === repo) renderRepos();
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -198,68 +245,566 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return e;
 }
 
-function render() {
+const hfRepoUrl = (repo: string) => `https://huggingface.co/${repo}`;
+const hfFileUrl = (repo: string, file: string) => `https://huggingface.co/${repo}/blob/main/${file.split("/").map(encodeURIComponent).join("/")}`;
+
+interface FitView {
+  mark: string;
+  headline: string;
+  lines: string[];
+  facts?: ModelFacts;
+  noFit?: boolean;
+}
+
+function chipFit(repo: string, chip: HfQuantChip): FitView {
+  const f = chipFits.get(fitKey(repo, chip.file));
+  if (!f) return { mark: uncheckedSvg(14), headline: "Reading the header…", lines: [] };
+  if (f.error || !f.facts) return { mark: uncheckedSvg(14), headline: f.error ?? "Unreadable header", lines: [] };
+  const mem = machine();
+  if (mem.vramUnknown) return { mark: uncheckedSvg(14), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
   const s = settings();
+  const a = evaluateFit(f.facts, mem, s, deviceBudget(mem, s, null));
+  return {
+    mark: a.grade != null ? gradeSvg(a.scale, a.grade, { px: 14, dark: readTheme() === "dark" }) : uncheckedSvg(14),
+    headline: a.headline,
+    lines: a.details,
+    facts: f.facts,
+    noFit: a.grade == null,
+  };
+}
+
+function renderChip(repo: string, chip: HfQuantChip): HTMLElement {
+  const box = el("span", `chip${openChip.get(repo) === chip.file ? " open" : ""}`);
+  if (chip.aux) box.title = chip.aux.tooltip;
+  if (chip.kind === "quant") {
+    const fit = chipFit(repo, chip);
+    const mark = el("button", "mark");
+    mark.type = "button";
+    mark.title = fit.headline;
+    mark.setAttribute("aria-label", `${chip.label}: ${fit.headline}`);
+    setHtml(mark, fit.mark);
+    mark.addEventListener("click", () => {
+      openChip.set(repo, openChip.get(repo) === chip.file ? "" : chip.file);
+      renderRepos();
+    });
+    box.append(mark);
+  }
+  if (chip.kind === "mmproj" || chip.kind === "imatrix" || chip.aux) box.append(el("span", "tag", chip.aux?.label ?? chip.kind));
+  const a = el("a", "q", chip.label);
+  a.href = hfFileUrl(repo, chip.file);
+  a.target = "_blank";
+  a.rel = "noopener";
+  box.append(a, el("span", "size", `${formatBytes(chip.sizeBytes)}${chip.files.length > 1 ? ` · ${chip.files.length} parts` : ""}`));
+  return box;
+}
+
+function renderRepoBody(repo: string): HTMLElement {
+  const body = el("div", "repo-body");
+  const files = filesByRepo.get(repo);
+  if (!files) {
+    body.append(el("p", "note", "Loading files…"));
+    return body;
+  }
+  if (!Array.isArray(files)) {
+    body.append(el("p", "note warn", files.error));
+    return body;
+  }
+  if (files.length === 0) {
+    body.append(el("p", "note", "No .gguf files found in this repo."));
+    return body;
+  }
+  const tiers = groupHfFilesByTier(files);
+  const quants = tiers.flatMap((t) => t.chips).filter((c) => c.kind === "quant");
+  const read = quants.filter((c) => chipFits.has(fitKey(repo, c.file))).length;
+  const first = quants.map((c) => chipFits.get(fitKey(repo, c.file))?.facts).find(Boolean);
+  body.append(el("div", "repo-facts note", [
+    first ? `${first.expertCount ? "MoE" : "Dense"} · ${transformerLayers(first)} layers${first.trainedCtx ? ` · max context ${ctxLabel(first.trainedCtx)}` : ""}` : "",
+    read < quants.length ? `Reading headers: ${read} of ${quants.length}` : "",
+  ].filter(Boolean).join(" · ")));
+  for (const tier of tiers) {
+    const row = el("div", "tier");
+    const chips = el("div", "chips");
+    for (const c of tier.chips) chips.append(renderChip(repo, c));
+    row.append(el("div", "tier-label", tier.label), chips);
+    body.append(row);
+  }
+  // The clicked quant's verdict, or every quant's with More details on.
+  const open = openChip.get(repo);
+  for (const c of prefs.moreDetails ? quants : quants.filter((q) => q.file === open)) {
+    const fit = chipFit(repo, c);
+    const d = el("div", "verdict");
+    const h = el("div", "verdict-head");
+    const m = el("span", "mark");
+    setHtml(m, fit.mark);
+    h.append(m, el("span", "q", c.label), el("span", undefined, fit.headline));
+    d.append(h);
+    if (fit.lines.length) {
+      const ul = el("ul");
+      for (const l of fit.lines) ul.append(el("li", undefined, l));
+      d.append(ul);
+    }
+    body.append(d);
+  }
+  // The memory notice under the quants, as on Hugging Face pages.
+  if (!prefs.hideNotices && quants.length && read === quants.length) {
+    const fits = quants.map((c) => chipFit(repo, c)).filter((f) => f.facts);
+    if (!machine().vramUnknown && fits.length && fits.every((f) => f.noFit)) {
+      body.append(el("p", "note warn notice", "None of these quants fits this machine's memory. Try a smaller model, a shorter context, or less memory kept free."));
+    }
+  }
+  return body;
+}
+
+function renderRepos() {
+  const list = $("repos");
+  list.replaceChildren();
+  const page = pages[pageIndex];
+  for (const r of page?.results ?? []) {
+    const item = el("div", `repo${expandedRepo === r.id ? " open" : ""}`);
+    const head = el("button", "repo-head");
+    head.type = "button";
+    head.addEventListener("click", () => void toggleRepo(r.id));
+    const name = el("span", "repo-name");
+    const slash = r.id.indexOf("/");
+    if (slash > 0) name.append(el("span", "muted", `${r.id.slice(0, slash)} / `));
+    const a = el("a", undefined, r.id.slice(slash + 1));
+    a.href = hfRepoUrl(r.id);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.title = "Open the model card on Hugging Face";
+    a.addEventListener("click", (e) => e.stopPropagation());
+    name.append(a);
+    // Each fact its own piece, so a narrow page wraps between them, not inside one.
+    const meta = el("span", "repo-meta");
+    for (const part of [
+      formatRelativeTime(r.last_modified) && `updated ${formatRelativeTime(r.last_modified)}`,
+      r.downloads ? `${r.downloads.toLocaleString()} downloads` : "",
+      r.likes ? `${r.likes.toLocaleString()} likes` : "",
+      formatRelativeTime(r.created_at) && `added ${formatRelativeTime(r.created_at)}`,
+    ]) if (part) meta.append(el("span", "fact", part));
+    meta.append(el("span", "chev"));
+    head.append(name, meta);
+    item.append(head);
+    if (expandedRepo === r.id) item.append(renderRepoBody(r.id));
+    list.append(item);
+  }
+  $<HTMLButtonElement>("prev").disabled = pageIndex === 0 || searching;
+  $<HTMLButtonElement>("next").disabled = searching || !(pageIndex + 1 < pages.length || pages[pageIndex]?.nextCursor);
+  $("pageNo").textContent = `Page ${pageIndex + 1}`;
+}
+
+function wireSearch() {
+  const q = $<HTMLInputElement>("query");
+  const fromUrl = parseRepo(new URLSearchParams(location.search).get("repo") ?? "");
+  if (fromUrl) prefs.query = fromUrl;
+  q.value = prefs.query;
+  $("searchForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    prefs.query = q.value;
+    savePrefs();
+    void runFreshSearch();
+  });
+  const sort = $<HTMLSelectElement>("sort");
+  for (const o of HF_SORT_OPTIONS) sort.append(new Option(o.label, o.value));
+  sort.value = prefs.sort;
+  const dirBtn = $<HTMLButtonElement>("sortDir");
+  const renderDir = () => {
+    dirBtn.hidden = prefs.sort === "relevance";
+    dirBtn.textContent = prefs.dir === "asc" ? "↑" : "↓";
+    dirBtn.title = prefs.dir === "asc" ? "Ascending" : "Descending";
+    dirBtn.setAttribute("aria-label", dirBtn.title);
+  };
+  renderDir();
+  sort.addEventListener("change", () => {
+    prefs.sort = sort.value as HfSortField;
+    savePrefs();
+    renderDir();
+    void runFreshSearch();
+  });
+  dirBtn.addEventListener("click", () => {
+    prefs.dir = prefs.dir === "asc" ? "desc" : "asc";
+    savePrefs();
+    renderDir();
+    void runFreshSearch();
+  });
+  $("prev").addEventListener("click", () => {
+    pageIndex = Math.max(0, pageIndex - 1);
+    renderRepos();
+  });
+  $("next").addEventListener("click", () => void goNext());
+  void runFreshSearch();
+}
+
+/* ---------- drawing ---------- */
+
+function render() {
   const mem = machine();
   const scale = memoryScale(mem);
-  const budget = deviceBudget(mem, s, null);
-
-  // The machine summary under the inputs.
-  const parts: string[] = [];
-  if (mem.kind === "cpu") parts.push("CPU only");
-  else if (mem.vramUnknown) parts.push("VRAM size unknown: type it in");
-  else parts.push(`${mem.kind === "unified" ? "Unified memory" : "VRAM"} ${gb(mem.deviceTotalMib)}, keeping ${prefs.keepVramGb} GB free`);
-  parts.push(`RAM ${prefs.ramGb} GB, keeping ${prefs.keepRamGb} GB free`);
-  $("machineNote").textContent = parts.join(" · ");
-
+  // Only what the bars can't show.
+  $("machineNote").textContent = prefs.hideNotices ? "" : mem.kind === "cpu" ? "CPU only: the model runs from RAM." : mem.vramUnknown ? "Type the VRAM size to check models." : "";
+  renderKeep("ram");
+  renderKeep("vram");
   $("ctxValue").textContent = ctxLabel(prefs.ctx);
-  const first = rows.find((r) => r.facts)?.facts;
-  $("modelNote").textContent = first
-    ? `${first.expertCount ? "MoE" : "Dense"} · ${transformerLayers(first)} layers${first.trainedCtx ? ` · max context ${ctxLabel(first.trainedCtx)}` : ""}${first.trainedCtx && prefs.ctx > first.trainedCtx ? " (your context is capped at it)" : ""}`
-    : "";
-  $("progress").textContent = loadingNote;
-
-  const list = $("quants");
-  list.replaceChildren();
-  for (const r of rows) {
-    const det = el("details", "quant");
-    const sum = el("summary");
-    const mark = el("span", "mark");
-    let headline = "Reading the header…";
-    let lines: string[] = [];
-    if (r.error) {
-      setHtml(mark, uncheckedSvg(16));
-      headline = r.error;
-    } else if (r.facts) {
-      if (mem.vramUnknown) {
-        setHtml(mark, uncheckedSvg(16));
-        headline = "Type the VRAM size to check this";
-      } else {
-        const a = evaluateFit(r.facts, mem, s, budget);
-        setHtml(mark, a.grade != null ? gradeSvg(a.scale, a.grade, { px: 16, dark: true }) : uncheckedSvg(16));
-        headline = a.headline;
-        lines = a.details;
-      }
-    } else {
-      setHtml(mark, uncheckedSvg(16));
-    }
-    sum.append(mark, el("span", "q", r.label), el("span", "size muted", r.size ? gb(r.size / 1048576) : ""), el("span", "head", headline));
-    det.append(sum);
-    if (lines.length) {
-      const ul = el("ul", "detail muted small");
-      for (const l of lines) ul.append(el("li", undefined, l));
-      det.append(ul);
-    }
-    list.append(det);
-  }
-  $("results").hidden = rows.length === 0;
-
+  renderRepos();
   setHtml($("legend"), fitGrades(scale)
-    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: true })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
+    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
     .join(""));
 }
 
+/* ---------- the popup's checkboxes ---------- */
+
+function wireChecks() {
+  const check = (id: string, key: "moreDetails" | "hideNotices" | "whatIf") => {
+    const box = $<HTMLInputElement>(id);
+    box.checked = prefs[key];
+    box.addEventListener("change", () => {
+      prefs[key] = box.checked;
+      savePrefs();
+      renderWhatIf();
+      render();
+    });
+  };
+  check("moreDetails", "moreDetails");
+  check("hideNotices", "hideNotices");
+  check("whatIfOn", "whatIf");
+  for (const [id, key] of [["whatIfRam", "whatIfRamGb"], ["whatIfVram", "whatIfVramGb"]] as const) {
+    const input = $<HTMLInputElement>(id);
+    input.addEventListener("input", () => {
+      const n = Number(input.value);
+      if (input.value.trim() === "" || !Number.isFinite(n) || n < 0) return;
+      prefs[key] = n;
+      savePrefs();
+      render();
+    });
+  }
+  renderWhatIf();
+}
+
+/** What if: imagined RAM and VRAM replace yours in the checks; yours stay as they are. */
+function renderWhatIf() {
+  $("memory").classList.toggle("whatif", prefs.whatIf);
+  $("memTitle").textContent = prefs.whatIf ? "What if" : "This machine";
+  const unified = prefs.memType === "unified";
+  if (prefs.whatIfRamGb == null) prefs.whatIfRamGb = prefs.ramGb * 2;
+  if (prefs.whatIfVramGb == null) prefs.whatIfVramGb = (prefs.vramGb ?? 8) * 2;
+  $<HTMLInputElement>("whatIfRam").value = String(prefs.whatIfRamGb);
+  $<HTMLInputElement>("whatIfVram").value = String(prefs.whatIfVramGb);
+  $("whatIfVramRow").hidden = unified;
+  $("whatIfRamLabel").textContent = unified ? "Unified memory" : "RAM";
+}
+
+/* ---------- hardware from the Hugging Face profile ---------- */
+
+let hfItems: HfHardwareItem[] = [];
+
+const hwKey = (i: HfHardwareItem) => `${i.sku.join("|")}|${i.mem ?? ""}|${i.num ?? 1}`;
+const hwLabel = (i: HfHardwareItem) => {
+  const [kind, vendor, model] = i.sku;
+  const name = [vendor && vendor !== "-" ? vendor : "", model].filter(Boolean).join(" ");
+  const n = (i.num ?? 1) > 1 ? `${i.num}× ` : "";
+  const mem = i.mem ? `, ${i.mem} GB${kind === "CPU" ? " RAM" : kind === "Apple Silicon" ? " unified" : ""}` : "";
+  return `${n}${name}${mem}${kind === "CPU" ? " (CPU)" : ""}`;
+};
+
+/** Puts the ticked profile items into the machine fields: GPUs add up to the VRAM, CPUs to the RAM, Apple silicon to unified memory. */
+function applyHfSelection() {
+  const on = hfItems.filter((i) => !prefs.hfOff.includes(hwKey(i)));
+  if (on.length === 0) return;
+  let vram = 0, ram = 0, apple = 0;
+  for (const i of on) {
+    const mem = (i.mem ?? 0) * (i.num ?? 1);
+    const [kind] = i.sku;
+    if (kind === "GPU") {
+      vram += mem;
+    } else if (kind === "Apple Silicon") {
+      apple += mem;
+    } else if (kind === "CPU") ram += i.mem ?? 0;
+  }
+  if (vram > 0) {
+    prefs.memType = "vram";
+    prefs.vramGb = vram;
+    if (ram > 0) prefs.ramGb = ram;
+    else if (apple > 0) prefs.ramGb = apple;
+  } else if (apple > 0) {
+    prefs.memType = "unified";
+    prefs.vramGb = apple;
+    prefs.ramGb = apple;
+  } else if (ram > 0) {
+    prefs.memType = "cpu";
+    prefs.ramGb = ram;
+  }
+  savePrefs();
+  syncMachineInputs();
+}
+
+function syncMachineInputs() {
+  $<HTMLSelectElement>("memType").value = prefs.memType;
+  $<HTMLInputElement>("vram").value = prefs.vramGb == null ? "" : String(prefs.vramGb);
+  $<HTMLInputElement>("ram").value = String(prefs.ramGb);
+}
+
+function renderHfList() {
+  const list = $("hfList");
+  list.replaceChildren();
+  if (hfItems.length < 2) return;
+  for (const i of hfItems) {
+    const key = hwKey(i);
+    const lab = el("label");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = !prefs.hfOff.includes(key);
+    box.addEventListener("change", () => {
+      prefs.hfOff = box.checked ? prefs.hfOff.filter((k) => k !== key) : [...prefs.hfOff, key];
+      if (!hfItems.some((x) => !prefs.hfOff.includes(hwKey(x)))) {
+        // At least one stays ticked.
+        prefs.hfOff = prefs.hfOff.filter((k) => k !== key);
+        box.checked = true;
+        return;
+      }
+      applyHfSelection();
+      render();
+    });
+    lab.append(box, el("span", undefined, hwLabel(i)));
+    list.append(lab);
+  }
+}
+
+async function loadHf(user: string, apply: boolean) {
+  const note = $("hfNote");
+  const name = user.trim().replace(/^@/, "").replace(/^https?:\/\/(www\.)?huggingface\.co\//i, "").split("/")[0];
+  if (!name) return;
+  note.textContent = "Loading…";
+  try {
+    const res = await fetch(`https://huggingface.co/api/users/${encodeURIComponent(name)}/overview`, { credentials: "omit" });
+    if (res.status === 404) throw new Error("No such Hugging Face user.");
+    if (!res.ok) throw new Error(`Hugging Face API: HTTP ${res.status}`);
+    const body = (await res.json()) as { hardwareItems?: unknown };
+    hfItems = (Array.isArray(body.hardwareItems) ? (body.hardwareItems as HfHardwareItem[]) : []).filter((i) => Array.isArray(i?.sku));
+    if (prefs.hfUser !== name) prefs.hfOff = [];
+    prefs.hfUser = name;
+    savePrefs();
+    if (hfItems.length === 0) {
+      note.textContent = `${name} has no hardware in their profile. Add it at huggingface.co/settings/local-apps, or type it below.`;
+    } else {
+      note.textContent = hfItems.length > 1 ? `From ${name}'s profile. Untick what this machine doesn't have:` : `From ${name}'s profile: ${hwLabel(hfItems[0])}`;
+      if (apply) applyHfSelection();
+    }
+  } catch (err) {
+    hfItems = [];
+    note.textContent = err instanceof Error ? err.message : String(err);
+  }
+  renderHfList();
+  render();
+}
+
+/* ---------- Sign in with Hugging Face ---------- */
+
+// The Space's README has hf_oauth: true, so Hugging Face gives the page an
+// OAuth client id (window.huggingface.variables). Sign-in only reads who the
+// user is (scopes openid profile); the hardware list comes from their public
+// profile. The token is not kept: only the username is remembered.
+
+function renderHfLogin() {
+  const btn = $<HTMLButtonElement>("hfLogin");
+  const who = $("hfWho");
+  if (prefs.hfUser) {
+    who.textContent = prefs.hfUser;
+    btn.textContent = "Sign out";
+  } else {
+    who.textContent = "";
+    btn.textContent = "Sign in";
+  }
+}
+
+async function wireHfLogin() {
+  const btn = $<HTMLButtonElement>("hfLogin");
+  const hasOAuth = Boolean((window as { huggingface?: { variables?: { OAUTH_CLIENT_ID?: string } } }).huggingface?.variables?.OAUTH_CLIENT_ID);
+  btn.addEventListener("click", async () => {
+    if (prefs.hfUser) {
+      prefs.hfUser = "";
+      prefs.hfOff = [];
+      hfItems = [];
+      savePrefs();
+      $("hfNote").textContent = "Signed out. Your machine's fields stay as they are.";
+      renderHfList();
+      renderHfLogin();
+      return;
+    }
+    if (!hasOAuth) {
+      $("hfNote").textContent = "Sign-in works on the Hugging Face Space only.";
+      return;
+    }
+    location.href = await oauthLoginUrl({ scopes: "openid profile" });
+  });
+  renderHfLogin();
+  try {
+    const result = hasOAuth ? await oauthHandleRedirectIfPresent() : false;
+    if (result) {
+      // Fresh sign-in: drop the ?code= from the address and fill the fields from the profile.
+      history.replaceState(null, "", location.pathname + (prefs.repo ? `?repo=${encodeURIComponent(prefs.repo)}` : ""));
+      await loadHf(result.userInfo.preferred_username, true);
+      renderHfLogin();
+      return;
+    }
+  } catch (err) {
+    $("hfNote").textContent = `Sign-in failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  // Signed in before: show the list again, but keep the remembered (maybe hand-edited) fields.
+  if (prefs.hfUser) await loadHf(prefs.hfUser, false);
+}
+
+/* ---------- theme (as the popup's) ---------- */
+
+const THEME_ICONS: Record<Theme, string> = {
+  light: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.4 1.4M11.55 11.55l1.4 1.4M3.05 12.95l1.4-1.4M11.55 4.45l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  dark: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.6 10.4A6 6 0 0 1 5.6 2.4a6 6 0 1 0 8 8z" fill="currentColor"/></svg>',
+};
+function renderTheme() {
+  const theme = readTheme();
+  applyTheme(theme);
+  const next: Theme = theme === "dark" ? "light" : "dark";
+  const b = $("theme");
+  setHtml(b, THEME_ICONS[next]);
+  const label = next === "light" ? "Switch to day mode" : "Switch to night mode";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+}
+function wireTheme() {
+  // The second layout: the same page as a terminal (terminal.css).
+  const skin = $("skin");
+  const renderSkin = () => {
+    const on = document.documentElement.dataset.skin === "terminal";
+    skin.title = on ? "Switch to the standard layout" : "Switch to the terminal layout";
+    skin.setAttribute("aria-label", skin.title);
+    skin.setAttribute("aria-pressed", String(on));
+  };
+  renderSkin();
+  skin.addEventListener("click", () => {
+    const on = document.documentElement.dataset.skin !== "terminal";
+    if (on) document.documentElement.dataset.skin = "terminal";
+    else delete document.documentElement.dataset.skin;
+    try {
+      localStorage.setItem("lt-web-skin", on ? "terminal" : "standard");
+    } catch {
+      // not remembered
+    }
+    renderSkin();
+  });
+  renderTheme();
+  $("theme").addEventListener("click", () => {
+    saveTheme(readTheme() === "dark" ? "light" : "dark");
+    renderTheme();
+    render();
+  });
+}
+
 /* ---------- inputs ---------- */
+
+/* ---------- keep free: the popup's lever under each memory bar ---------- */
+
+// A page can't see what other apps use, so the whole bar is the memory you
+// typed; the lever marks where the model's share ends and the dimmed part to
+// its right is kept free. Stops pull the lever as in the popup.
+type KeepId = "ram" | "vram";
+const KEEP_PRESETS: Record<KeepId, number[]> = { ram: [0, 2048, 4096, 6144, 8192], vram: [0, 512, 1024, 1536, 2048] };
+const KEEP_STEP = 1024 / 10;
+const KEEP_PULL_PX = 4;
+const keepKey = (id: KeepId) => (id === "ram" ? "keepRamGb" : "keepVramGb") as "keepRamGb" | "keepVramGb";
+
+function keepTotalMib(id: KeepId): number {
+  if (id === "ram") return prefs.ramGb * 1024;
+  const mem = machine();
+  return mem.kind === "cpu" || mem.vramUnknown ? 0 : mem.deviceTotalMib;
+}
+
+function renderKeep(id: KeepId) {
+  const total = keepTotalMib(id);
+  const bar = $(`${id}Bar`);
+  const track = $(`${id}Keep`);
+  const shown = total > 0;
+  bar.style.display = track.style.display = shown ? "" : "none";
+  if (!shown) return;
+  const keep = Math.min(total, prefs[keepKey(id)] * 1024);
+  const x = Math.max(0, Math.min(1, (total - keep) / total));
+  const [keepEl, edge] = bar.children as unknown as HTMLElement[];
+  keepEl.style.width = `${(1 - x) * 100}%`;
+  edge.style.left = `${x * 100}%`;
+  const lever = track.querySelector<HTMLElement>(".lever")!;
+  const val = track.querySelector<HTMLElement>(".val")!;
+  lever.style.left = val.style.left = `${x * 100}%`;
+  val.textContent = gb(keep);
+  const lblEnd = track.querySelector<HTMLElement>(".lbl")!.offsetWidth + 8;
+  const leverPx = x * track.clientWidth;
+  if (leverPx - 8 - val.offsetWidth >= lblEnd) val.style.transform = "translateX(calc(-100% - 8px))";
+  else val.style.transform = `translateX(${Math.max(8, lblEnd - leverPx)}px)`;
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", String(+(total / 1024).toFixed(1)));
+  track.setAttribute("aria-valuenow", String(+(keep / 1024).toFixed(1)));
+  track.setAttribute("aria-valuetext", val.textContent);
+  track.title = `The model may use ${gb(Math.max(0, total - keep))}.`;
+}
+
+function setKeep(id: KeepId, mib: number) {
+  prefs[keepKey(id)] = Math.round(mib / KEEP_STEP) / 10;
+  savePrefs();
+  render();
+}
+
+function wireKeep(id: KeepId) {
+  const track = $(`${id}Keep`);
+  let dragging = false;
+  const at = (ev: PointerEvent) => {
+    const total = keepTotalMib(id);
+    if (!total) return;
+    const r = track.getBoundingClientRect();
+    const px = Math.max(0, Math.min(r.width, ev.clientX - r.left));
+    const pull = Math.min(KEEP_PULL_PX, (0.2 * r.width * 1024) / total);
+    const stops = [...KEEP_PRESETS[id]];
+    for (let g = 1024; g < total; g += 1024) stops.push(g);
+    let best: number | null = null;
+    let bd = pull;
+    for (const s of stops) {
+      if (s > total) continue;
+      const d = Math.abs(((total - s) / total) * r.width - px);
+      if (d < bd) {
+        bd = d;
+        best = s;
+      }
+    }
+    setKeep(id, best ?? Math.max(0, Math.min(total, total - (px / r.width) * total)));
+  };
+  track.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    track.setPointerCapture(e.pointerId);
+    track.classList.add("drag");
+    dragging = true;
+    at(e);
+  });
+  track.addEventListener("pointermove", (e) => {
+    if (dragging) at(e);
+  });
+  const end = () => {
+    dragging = false;
+    track.classList.remove("drag");
+  };
+  track.addEventListener("pointerup", end);
+  track.addEventListener("pointercancel", end);
+  // Arrows: 0.1 GB (Shift: 1 GB). Right gives the model more, as dragging right does.
+  track.addEventListener("keydown", (e) => {
+    const total = keepTotalMib(id);
+    if (!total) return;
+    const step = e.shiftKey ? 1024 : KEEP_STEP;
+    const cur = prefs[keepKey(id)] * 1024;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = cur + step;
+    else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = cur - step;
+    else if (e.key === "Home") next = total;
+    else if (e.key === "End") next = 0;
+    if (next == null) return;
+    e.preventDefault();
+    setKeep(id, Math.max(0, Math.min(total, next)));
+  });
+}
 
 function bindNumber(id: string, key: "ramGb" | "keepVramGb" | "keepRamGb" | "vramGb") {
   const input = $<HTMLInputElement>(id);
@@ -276,43 +821,8 @@ function bindNumber(id: string, key: "ramGb" | "keepVramGb" | "keepRamGb" | "vra
 }
 
 function init() {
-  const repoInput = $<HTMLInputElement>("repo");
-  const fromUrl = new URLSearchParams(location.search).get("repo");
-  repoInput.value = fromUrl ?? prefs.repo;
-
-  const submit = () => {
-    const repo = parseRepo(repoInput.value);
-    if (!repo) {
-      setError("Enter a Hugging Face repository: owner/name, or a link to its page.");
-      return;
-    }
-    prefs.repo = repo;
-    savePrefs();
-    try {
-      history.replaceState(null, "", `?repo=${encodeURIComponent(repo)}`);
-    } catch {
-      // not allowed here: the address just stays as it is
-    }
-    void toast(repo);
-  };
-  $("check").addEventListener("click", submit);
-  repoInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") submit();
-  });
-  document.querySelectorAll<HTMLButtonElement>("[data-example]").forEach((b) =>
-    b.addEventListener("click", () => {
-      repoInput.value = b.dataset.example ?? "";
-      submit();
-    })
-  );
-
-  const gpu = $<HTMLInputElement>("gpu");
-  gpu.value = prefs.gpuName;
-  gpu.addEventListener("input", () => {
-    prefs.gpuName = gpu.value;
-    savePrefs();
-    render();
-  });
+  const gpu = $("gpu");
+  gpu.textContent = "…";
   const type = $<HTMLSelectElement>("memType");
   type.value = prefs.memType;
   type.addEventListener("change", () => {
@@ -322,32 +832,37 @@ function init() {
   });
   bindNumber("vram", "vramGb");
   bindNumber("ram", "ramGb");
-  bindNumber("keepVram", "keepVramGb");
-  bindNumber("keepRam", "keepRamGb");
+  wireKeep("ram");
+  wireKeep("vram");
+
+  void wireHfLogin();
 
   const slider = $<HTMLInputElement>("ctx");
   slider.max = String(CTX_SLIDER_MAX);
   slider.value = String(sliderFromCtx(prefs.ctx));
   setHtml($("ticks"), ticksHtml());
+  const frac = () => slider.style.setProperty("--frac", String(Number(slider.value) / CTX_SLIDER_MAX));
+  frac();
   slider.addEventListener("input", () => {
     prefs.ctx = ctxFromSlider(Number(slider.value));
     // The thumb snaps to the labelled stops.
     slider.value = String(sliderFromCtx(prefs.ctx));
+    frac();
     savePrefs();
     render();
   });
 
+  wireTheme();
   render();
-  if (fromUrl && parseRepo(fromUrl)) submit();
+  wireChecks();
+  wireSearch();
 
-  // The GPU name is read from the browser; a typed name wins over it.
+  // The GPU name is the browser's, as in the extension.
   void detectGpu().then((g) => {
     detectedGpu = g;
-    $("detected").textContent = g.name ? `Detected by your browser: ${g.name}${g.noGpu ? " (software rendering, not a real GPU)" : ""}` : "Your browser did not report a GPU name: type it in.";
-    if (!prefs.gpuName && g.name) {
-      prefs.gpuName = g.name;
-      gpu.value = g.name;
-    }
+    prefs.gpuName = g.name ?? "";
+    gpu.textContent = g.name ?? "Not reported by your browser";
+    $("detected").textContent = g.noGpu ? "Your browser renders in software: no real GPU is in use. Pick the memory type yourself." : "";
     render();
   });
 }
