@@ -23,6 +23,12 @@ describe("deviceBudget: Keep free in RAM", () => {
     expect(b.ramMarginMib).toBe(2 * GB);
   });
 
+  it("unified memory fills the whole pool less what is kept free, as VRAM does (0 kept free = no reduction)", () => {
+    const b = deviceBudget(pic("unified"), { ...s, marginMib: 0 }, null);
+    expect(b.freeMib).toBe(21 * GB);
+    expect(b.marginMib).toBe(0);
+  });
+
   it("with its own VRAM, RAM keeps its own lever", () => {
     const b = deviceBudget(pic("vram"), s, null);
     expect(b.marginMib).toBe(2 * GB);

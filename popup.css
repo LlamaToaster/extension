@@ -557,3 +557,5 @@ button.ghost:hover { background: var(--ghost-hover); }
 /* Escape hides whatever tip is showing (WCAG 1.4.13: dismissible without moving
    the pointer or focus); the next pointer move or focus change brings tips back. */
 .tips-off [data-tip]::after, .tips-off .vram-tip { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+
+#legendReach[title]:not([title=""]) { cursor: help; }
