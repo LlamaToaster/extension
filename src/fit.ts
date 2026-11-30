@@ -98,9 +98,9 @@ export function deviceInUseMib(mem: MemoryPicture): number {
  * of the device's whole memory (8 GB with 1 GB kept free: the model gets 7 GB),
  * so "in use now" is just the same rule with the amount other apps hold.
  *
- * Where the browser can't see what other apps hold (no worker), or the memory
- * is shared with RAM, the total isn't the right base: the user's own "other
- * apps use" figure is already taken off deviceFreeMib, and it stays.
+ * Where the browser can't see what other apps hold (no worker), the total isn't
+ * the right base: the user's own "other apps use" figure is already taken off
+ * deviceFreeMib, and it stays.
  */
 export function deviceBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | null, ramInUseAtStartMib: number | null = null): DeviceBudget {
   return { ...gpuBudget(mem, s, inUseAtStartMib), ...ramBudget(mem, s, ramInUseAtStartMib) };
@@ -111,7 +111,8 @@ function gpuBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | nu
   if (s.marginMode === "current") {
     return { freeMib: mem.deviceTotalMib, marginMib: deviceInUseMib(mem), marginNote: " (in use now)", freeLabel: "total" as const };
   }
-  if (mem.kind === "vram" && mem.measured) return { freeMib: mem.deviceTotalMib, marginMib: s.marginMib, marginNote: "", freeLabel: "total" as const };
+  // Unified memory takes the same rule as a card with its own VRAM: a fixed amount kept free of the whole, 0 meaning none.
+  if (mem.kind === "unified" || (mem.kind === "vram" && mem.measured)) return { freeMib: mem.deviceTotalMib, marginMib: s.marginMib, marginNote: "", freeLabel: "total" as const };
   return { freeMib: mem.deviceFreeMib, marginMib: s.marginMib, marginNote: "", freeLabel: "available" as const };
 }
 
