@@ -433,11 +433,12 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
   color: var(--fg);
   text-shadow: var(--key-glow);
 }
-/* What each mode does: a popup on hover (or keyboard focus). Anchored to the
-   right edge so it stays inside the popup; Off's to its left edge. */
+/* What each mode does: a popup on hover (or keyboard focus). Its left edge sits at the
+   popup's own left padding (16px), so it stays inside however wide the label is: the .mode block
+   starts 30px in (16px padding + 14px margin) and the labels sit at left:74px (Manual, Auto) and -4px (Off). */
 .toggle-label[data-tip]::after {
   content: attr(data-tip);
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 10;
+  position: absolute; top: calc(100% + 6px); left: -88px; z-index: 10;
   width: max-content; max-width: 230px;
   padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 4px;
   background: var(--surface-raised); color: var(--fg-2);
@@ -447,8 +448,7 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity 0.12s ease-out, visibility 0.12s;
 }
-/* Off's tip lines up with the knob's right edge, like the others', so it stays inside the popup. */
-.toggle-label[data-mode="off"][data-tip]::after { right: auto; left: 0; transform: translateX(calc(-100% + 124px)); }
+.toggle-label[data-mode="off"][data-tip]::after { left: -10px; }
 .toggle-label[data-tip]:hover::after,
 .toggle-label[data-tip]:focus-visible::after { opacity: 1; visibility: visible; transition-delay: 0.6s; }
 
