@@ -356,7 +356,7 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
   background: repeating-linear-gradient(135deg, transparent 0, var(--gpu-reach) 1px, var(--gpu-reach) 1.5px, transparent 2.5px, transparent 7px); }
 .bar.reach > i.reach { display: block; }
 /* The legend swatch is 8px: the bar's faint stripes would vanish there, so it draws them stronger. */
-.legend-bar .sw.reach { background: var(--bar-free) repeating-linear-gradient(135deg, transparent 0, var(--gpu-reach-swatch) 0.8px, var(--gpu-reach-swatch) 1.4px, transparent 2.2px, transparent 4px); }
+.legend-bar .sw.reach { background: var(--bar-other) repeating-linear-gradient(135deg, transparent 0, var(--gpu-reach-swatch) 0.8px, var(--gpu-reach-swatch) 1.4px, transparent 2.2px, transparent 4px); }
 .bar > i.edge { width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .keep-track { position: relative; height: 24px; margin: -4px 1px 6px; cursor: pointer; user-select: none; touch-action: none; }
 .keep-track:focus-visible { outline: 0; }
