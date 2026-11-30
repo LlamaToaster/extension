@@ -58,7 +58,7 @@ colorTo: red
 sdk: static
 hf_oauth: true
 pinned: false
-short_description: Will this local AI model fit your PC? Layers in VRAM and context before you download.
+short_description: Will this local AI model fit your PC?
 ---
 
 The LlamaToaster fit check as a web page: paste a Hugging Face GGUF repository, say what your machine has, and see which quants fit.
