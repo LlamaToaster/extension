@@ -1,5 +1,6 @@
 import { deviceBudget, deviceInUseMib } from "./fit";
 import { escapeHtml, setHtml } from "./trustedHtml";
+import { mergeApps } from "./appNames";
 import { primaryGpu, ramLabel, readHelper, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
 import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamReading } from "./hardware";
 import { WHATIF_STOPS_GB } from "./settings";
@@ -65,8 +66,9 @@ function setBar(id: string, llama: number, other: number, total: number, apps: H
 }
 
 /** The helper's app list for a bar: above the bar's threshold, LlamaToaster's own llama.cpp left out (it has the yellow segment). */
-function barApps(list: HelperApp[] | null | undefined, min: number): HelperApp[] {
-  return (list ?? []).filter((a) => a.mib >= min && !/^llama-/i.test(a.name));
+function barApps(list: HelperApp[] | null | undefined, min: number, alsoGpu?: HelperApp[] | null): HelperApp[] {
+  // Named as the user knows them, an app's processes as one; a second list (GPU memory on a shared pool) is merged in.
+  return mergeApps(list, alsoGpu).filter((a) => a.mib >= min && !/^llama-/i.test(a.name));
 }
 
 /** The VRAM size shown next to the GPU name: measured by the worker, or typed by the user. */
@@ -200,7 +202,7 @@ async function renderMemory() {
   // VRAM: free vs in use. LlamaToaster's own llama.cpp counts as in use here.
   // With no size known the bar stays empty (all free) and has no lever (renderKeep hides it without a model).
   if (mem.vramUnknown) setBar("vramBar", 0, 0, 1, []);
-  else if (uni) setBar("vramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
+  else if (uni) setBar("vramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram, helper?.apps));
   else setBar("vramBar", 0, deviceInUseMib(mem), mem.deviceTotalMib, mem.measured ? barApps(helper?.apps, APP_MIN_MIB.vram) : []);
   $("vramBar").style.display = mem.kind === "cpu" ? "none" : "";
   // Stripes up to the GPU's limit; none when it can use (nearly) all of RAM, where they would only cover the bar.
@@ -216,7 +218,8 @@ async function renderMemory() {
   // The size field's tooltip already says how to get the size: only the worker is offered, folded away
   // on the legend row. Shown while nothing measures free VRAM.
   const workerUp = mem.measured || !!helperRes?.ok;
-  const offerWorker = mem.kind === "vram" && !workerUp;
+  // (unified memory too: without the worker there is no list of what holds the memory, and the reason it is missing shows here)
+  const offerWorker = mem.kind !== "cpu" && !workerUp;
   $("workerHead").hidden = !offerWorker;
   $("workerBody").hidden = !offerWorker || $("workerHead").getAttribute("aria-expanded") !== "true";
   if (offerWorker) {
@@ -228,9 +231,14 @@ async function renderMemory() {
   if (workerUp) {
     // The worker may take a moment to answer: the offer above disappears and this line takes its place.
     note.textContent = "LlamaToaster worker is installed: memory is read automatically.";
-  } else if (mem.kind === "unified") {
-    note.textContent = /apple/i.test(`${gpu?.vendor} ${gpu?.name}`) ? "Apple silicon: the GPU can use roughly 70-80% of RAM. This is an estimate (Apple publishes no formula); with the LlamaToaster worker it is read from the Mac." : "The GPU shares system RAM.";
   } else note.textContent = "";
+  // How the "GPU can use" share was found: a hover on its legend entry, and only while no worker reads it.
+  const reachTip = workerUp
+    ? ""
+    : /apple/i.test(`${gpu?.vendor} ${gpu?.name}`)
+      ? "Apple silicon: the GPU can use roughly 70-80% of RAM. This is an estimate (Apple publishes no formula); with the LlamaToaster worker it is read from the Mac."
+      : "The GPU shares system RAM.";
+  $("legendReach").title = reachTip;
 
   keepModels.ram = ram
     ? { total: ram.totalMib, base: ram.totalMib, inUse: ram.totalMib - ram.availableMib, mode: settings.ramMarginMode, fixed: settings.ramMarginMib, estimate: false }
@@ -240,8 +248,8 @@ async function renderMemory() {
     mem.kind === "cpu" || mem.deviceTotalMib <= 0
       ? null
       : uni
-        ? // On the whole-RAM bar: the model may fill what the GPU has free, less what is kept free; "in use now" sits where RAM in use starts.
-          { total: ram.totalMib, base: gpuBase, inUse: Math.max(0, ram.totalMib - mem.deviceFreeMib), mode: settings.marginMode, fixed: settings.marginMib, estimate: false }
+        ? // On the whole-RAM bar, like a card's VRAM: the model may fill the whole bar less what is kept free (0 at the right end); "in use now" sits where RAM in use starts.
+          { total: ram.totalMib, base: ram.totalMib, inUse: Math.max(0, ram.totalMib - mem.deviceFreeMib), mode: settings.marginMode, fixed: settings.marginMib, estimate: false }
         : {
           total: mem.deviceTotalMib,
           base: gpuBase,
