@@ -1,7 +1,7 @@
 import { deviceBudget, deviceInUseMib } from "./fit";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
-import { primaryGpu, ramLabel, readHelper, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
+import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
 import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamReading } from "./hardware";
 import { WHATIF_STOPS_GB } from "./settings";
 import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
@@ -858,8 +858,19 @@ async function main() {
   void chrome.storage.local.remove("bandwidth");
   setInterval(() => void renderMemory(), 2000);
   let askRam = true;
+  // The apps lists are the costly part of a reading (the top-RAM query, about 0.8 s on Windows),
+  // so they are asked for on every third poll and the last lists are kept in between.
+  const APPS_EVERY = 3;
+  let polls = 0;
   const pollHelper = async () => {
-    helperRes = await readHelper({ ram: askRam, apps: true });
+    const asked = polls++ % APPS_EVERY === 0;
+    const prev = helperRes?.ok ? helperRes.reading : null;
+    // Through the service worker: it holds the extension's one helper port (background.ts).
+    const r: HelperResult = await chrome.runtime
+      .sendMessage({ type: "helperRead", ram: askRam, apps: asked })
+      .then((x: HelperResult | undefined): HelperResult => x ?? { ok: false, missing: false, error: "no reply from the service worker" })
+      .catch((e: unknown): HelperResult => ({ ok: false, missing: false, error: e instanceof Error ? e.message : String(e) }));
+    helperRes = r.ok ? { ok: true, reading: keepAppsFrom(r.reading, prev, asked) } : r;
     helper = helperRes.ok ? primaryGpu(helperRes.reading) : null;
     if (helperRes.ok) {
       // Asked once per open: it doesn't change, and on Linux it's a dmidecode run.
