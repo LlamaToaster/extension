@@ -45,7 +45,7 @@
 }
 :root[data-skin="terminal"] input[type="text"]:focus,
 :root[data-skin="terminal"] input[type="number"]:focus { outline: 0; border-bottom-color: var(--accent); }
-:root[data-skin="terminal"] .search { align-items: baseline; }
+:root[data-skin="terminal"] .search { align-items: flex-end; }
 :root[data-skin="terminal"] .search::before { content: ">"; color: var(--accent-text); font-weight: 600; }
 
 /* Buttons in brackets. */
@@ -133,6 +133,38 @@
 
 /* A steady block cursor after the progress line. */
 :root[data-skin="terminal"] .repo-facts:not(:empty)::after { content: "▌"; margin-left: 4px; color: var(--accent); }
+
+/* The legend fold: "+"/"-" like the repo rows. */
+:root[data-skin="terminal"] .legend-head .chev { display: none; }
+:root[data-skin="terminal"] .legend-head h2::before { content: "$ "; }
+:root[data-skin="terminal"] .legend-head::after { content: "[+]"; margin-left: auto; color: var(--muted); font: 12px "IBM Plex Mono", ui-monospace, monospace; }
+:root[data-skin="terminal"] .legend-head[aria-expanded="true"]::after { content: "[-]"; color: var(--accent-text); }
+
+/* Search: labels as flags, the Parameters range as blocks with square cursors. */
+:root[data-skin="terminal"] .field > span.muted::before { content: "--"; }
+:root[data-skin="terminal"] .field > span.muted { text-transform: lowercase; }
+:root[data-skin="terminal"] .search::before { content: none; }
+:root[data-skin="terminal"] .field.grow input { padding-left: 14px; }
+:root[data-skin="terminal"] .field.grow { position: relative; }
+:root[data-skin="terminal"] .field.grow::after { content: ">"; position: absolute; left: 0; bottom: 7px; color: var(--accent-text); font-weight: 600; }
+:root[data-skin="terminal"] .params-rail { height: 10px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--muted) 35%, transparent) 0 7px, transparent 7px 9px); }
+:root[data-skin="terminal"] .params-sel { height: 10px; background: repeating-linear-gradient(90deg, var(--accent) 0 7px, transparent 7px 9px); }
+:root[data-skin="terminal"] .params-track input[type=range]::-webkit-slider-thumb { width: 8px; height: 16px; margin-top: 0; border: 0; background: var(--fg); }
+:root[data-skin="terminal"] .params-track input[type=range]::-moz-range-thumb { width: 8px; height: 16px; border: 0; background: var(--fg); }
+:root[data-skin="terminal"] .repo { border-radius: 0; }
+:root[data-skin="terminal"] #repos { gap: 0; }
+:root[data-skin="terminal"] .repo-body { background: transparent; }
+:root[data-skin="terminal"] .repo.open .repo-head { background: transparent; }
+:root[data-skin="terminal"] .fit-all { border: 0; padding: 2px 4px; color: var(--accent-text); font-weight: 600; }
+:root[data-skin="terminal"] .fit-all::before { content: "["; color: var(--muted); font-weight: 400; }
+:root[data-skin="terminal"] .fit-all::after { content: "]"; color: var(--muted); font-weight: 400; }
+:root[data-skin="terminal"] .fit-all span { display: none; }
+:root[data-skin="terminal"] .fit-all.on { background: var(--accent-tint); }
+:root[data-skin="terminal"] header .ext-link { border: 0; background: transparent; padding: 2px 4px; }
+:root[data-skin="terminal"] header .ext-link svg { display: none; }
+:root[data-skin="terminal"] header .ext-link::before { content: "["; color: var(--muted); font-weight: 400; }
+:root[data-skin="terminal"] header .ext-link::after { content: "]"; color: var(--muted); font-weight: 400; }
+:root[data-skin="terminal"] header .ext-link span::before { content: "+ "; }
 
 /* The skin switch in the header. */
 header .skin { display: inline-flex; margin-left: 8px; padding: 2px 4px; background: none; border: 0; color: var(--muted); font: 600 12px/1 "IBM Plex Mono", ui-monospace, monospace; cursor: pointer; }

@@ -175,3 +175,23 @@ export function formatBytes(b: number): string {
   if (b >= 1024 ** 2) return `${(b / 1024 ** 2).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(b / 1024))} KB`;
 }
+
+/* ---------- the Parameters filter (client/src/components/ParamsRangeSlider.tsx, utils.ts) ---------- */
+
+export const HF_PAGE_SIZE = PAGE_SIZE;
+export const PARAMS_STOPS = [0, 1, 3, 6, 9, 12, 24, 32, Infinity];
+export const PARAMS_LABELS = ["<1B", "1B", "3B", "6B", "9B", "12B", "24B", "32B", ">32B"];
+const PARAM_COUNT_PATTERN = /(?:^|[-_ .])[A-Za-z]?(\d+(?:\.\d+)?)[bB](?:[-_ .]|$)/;
+
+/** "Qwen3-8B-GGUF" -> 8; a repo id only, since files aren't fetched until a row opens. */
+export function paramsBFromText(text: string): number | null {
+  const match = text.match(PARAM_COUNT_PATTERN);
+  return match ? Number(match[1]) : null;
+}
+
+/** The whole range means no filter (unknown sizes included); a narrower one leaves unknown sizes out. */
+export function paramsInRange(paramsB: number | null, loIndex: number, hiIndex: number): boolean {
+  if (loIndex === 0 && hiIndex === PARAMS_STOPS.length - 1) return true;
+  if (paramsB === null) return false;
+  return paramsB >= PARAMS_STOPS[loIndex] && paramsB <= PARAMS_STOPS[hiIndex];
+}

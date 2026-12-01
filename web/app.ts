@@ -12,7 +12,7 @@ import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
 import { CTX_SLIDER_MAX, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
-import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_SORT_OPTIONS, listHfGgufFiles, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSortField } from "./hfSearch";
+import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_PAGE_SIZE, HF_SORT_OPTIONS, listHfGgufFiles, PARAMS_LABELS, PARAMS_STOPS, paramsBFromText, paramsInRange, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSearchResult, type HfSortField } from "./hfSearch";
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
 import { setHtml } from "../src/trustedHtml";
@@ -41,13 +41,17 @@ interface Prefs {
   whatIf: boolean;
   whatIfRamGb: number | null;
   whatIfVramGb: number | null;
+  /** The Parameters filter's two stops (indexes into PARAMS_STOPS). */
+  paramsLo: number;
+  paramsHi: number;
+  legendOpen: boolean;
   /** Hugging Face username whose profile hardware is used. */
   hfUser: string;
   /** Keys (hwKey) of the profile items left unticked; everything else counts. */
   hfOff: string[];
 }
 
-const DEFAULT_PREFS: Prefs = { repo: "", ctx: 4096, gpuName: "", vramGb: null, memType: "auto", ramGb: 16, keepVramGb: 1, keepRamGb: 4, hfUser: "", hfOff: [], query: "", sort: "downloads", dir: "desc", moreDetails: false, hideNotices: false, whatIf: false, whatIfRamGb: null, whatIfVramGb: null };
+const DEFAULT_PREFS: Prefs = { repo: "", ctx: 4096, gpuName: "", vramGb: null, memType: "auto", ramGb: 16, keepVramGb: 1, keepRamGb: 4, hfUser: "", hfOff: [], query: "", sort: "downloads", dir: "desc", moreDetails: false, hideNotices: false, whatIf: false, whatIfRamGb: null, whatIfVramGb: null, paramsLo: 0, paramsHi: PARAMS_STOPS.length - 1, legendOpen: true };
 const STORE_KEY = "lt-web-prefs";
 
 function loadPrefs(): Prefs {
@@ -123,11 +127,17 @@ let pageIndex = 0;
 let searching = false;
 let searchEpoch = 0;
 let expandedRepo: string | null = null;
+/** A repo typed as owner/name or a link: always listed, whatever the filter. */
+let directRepo: string | null = null;
 const filesByRepo = new Map<string, HfFileEntry[] | { error: string }>();
 const chipFits = new Map<string, ChipFit>();
 /** The chip whose details are open, per repo. */
 const openChip = new Map<string, string>();
+/** Repos whose "Will it fit?" shows every quant's verdict. */
+const fitAll = new Set<string>();
 const fitKey = (repo: string, file: string) => `${repo}|${file}`;
+/** How many more HF pages one Next (or a narrower filter) may pull looking for matches. */
+const MAX_AUTO_FETCH_PAGES = 8;
 
 function parseRepo(input: string): string | null {
   const m = /^(?:https?:\/\/)?(?:www\.)?(?:huggingface\.co|hf\.co)\/([\w.-]+\/[\w.-]+)/i.exec(input.trim()) ?? /^([\w.-]+\/[\w.-]+)\s*$/.exec(input.trim());
@@ -136,6 +146,26 @@ function parseRepo(input: string): string | null {
 
 function setSearchMsg(msg: string) {
   $("searchMsg").textContent = msg;
+}
+
+const paramsFiltered = () => prefs.paramsLo !== 0 || prefs.paramsHi !== PARAMS_STOPS.length - 1;
+const matches = (r: HfSearchResult) => r.id === directRepo || paramsInRange(paramsBFromText(r.id), prefs.paramsLo, prefs.paramsHi);
+const filteredResults = () => pages.flatMap((p) => p.results).filter(matches);
+const visibleResults = () => filteredResults().slice(pageIndex * HF_PAGE_SIZE, (pageIndex + 1) * HF_PAGE_SIZE);
+const lastCursor = () => pages[pages.length - 1]?.nextCursor ?? null;
+const searchQuery = () => parseRepo(prefs.query) ?? prefs.query;
+
+/** Fetches HF pages until the filtered list reaches page `target` (as the app's ensurePageFilled). */
+async function fillTo(target: number, epoch: number): Promise<{ capped: boolean }> {
+  const needed = (target + 1) * HF_PAGE_SIZE;
+  let attempts = 0;
+  while (filteredResults().length < needed && lastCursor() && attempts < MAX_AUTO_FETCH_PAGES) {
+    const page = await searchHfGgufModels(searchQuery(), prefs.sort, prefs.dir, lastCursor());
+    if (epoch !== searchEpoch) return { capped: false };
+    pages.push(page);
+    attempts++;
+  }
+  return { capped: attempts >= MAX_AUTO_FETCH_PAGES && filteredResults().length < needed && !!lastCursor() };
 }
 
 async function runFreshSearch() {
@@ -147,20 +177,22 @@ async function runFreshSearch() {
   // A repo id or link opens that repo straight away, at the top of the results.
   const direct = parseRepo(prefs.query);
   try {
-    const page = await searchHfGgufModels(direct ?? prefs.query, prefs.sort, prefs.dir, null);
+    const page = await searchHfGgufModels(searchQuery(), prefs.sort, prefs.dir, null);
     if (epoch !== searchEpoch) return;
-    let directId: string | null = null;
+    directRepo = null;
     if (direct) {
-      directId = page.results.find((r) => r.id.toLowerCase() === direct.toLowerCase())?.id ?? null;
-      if (!directId) {
+      directRepo = page.results.find((r) => r.id.toLowerCase() === direct.toLowerCase())?.id ?? null;
+      if (!directRepo) {
         page.results.unshift({ id: direct, downloads: 0, likes: 0, created_at: null, last_modified: null });
-        directId = direct;
+        directRepo = direct;
       }
     }
     pages = [page];
     pageIndex = 0;
-    setSearchMsg(page.results.length ? "" : "No repos found.");
-    if (directId) void toggleRepo(directId);
+    await fillTo(0, epoch);
+    if (epoch !== searchEpoch) return;
+    setSearchMsg(filteredResults().length ? "" : page.results.length ? "No results match your parameter filter. Widen it above." : "No repos found.");
+    if (directRepo) void toggleRepo(directRepo);
   } catch (err) {
     if (epoch !== searchEpoch) return;
     setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
@@ -170,26 +202,40 @@ async function runFreshSearch() {
   }
 }
 
-async function goNext() {
-  if (pageIndex + 1 < pages.length) {
-    pageIndex++;
+/** The filter changed: back to page 1, topped up from HF if the narrower filter left it short. */
+async function refilter() {
+  const epoch = ++searchEpoch;
+  pageIndex = 0;
+  setSearchMsg("");
+  renderRepos();
+  if (!pages.length) return;
+  searching = true;
+  try {
+    await fillTo(0, epoch);
+    if (epoch !== searchEpoch) return;
+    if (!filteredResults().length) setSearchMsg(lastCursor() ? "No matches yet. Click Next to keep looking, or widen the filter." : "No results match your parameter filter. Widen it above.");
+  } catch (err) {
+    if (epoch === searchEpoch) setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    if (epoch === searchEpoch) searching = false;
     renderRepos();
-    return;
   }
-  const cursor = pages[pageIndex]?.nextCursor;
-  if (!cursor) return;
+}
+
+async function goNext() {
+  setSearchMsg("");
   const epoch = searchEpoch;
   searching = true;
   renderRepos();
   try {
-    const page = await searchHfGgufModels(parseRepo(prefs.query) ?? prefs.query, prefs.sort, prefs.dir, cursor);
+    const { capped } = await fillTo(pageIndex + 1, epoch);
     if (epoch !== searchEpoch) return;
-    pages.push(page);
-    pageIndex++;
+    if (filteredResults().length > (pageIndex + 1) * HF_PAGE_SIZE) pageIndex++;
+    else setSearchMsg(capped ? "Haven't pulled enough matching results yet. Click Next to keep looking, or widen the filter." : "No further results match your parameter filter.");
   } catch (err) {
-    setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
+    if (epoch === searchEpoch) setSearchMsg(`Search error: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
-    searching = false;
+    if (epoch === searchEpoch) searching = false;
     renderRepos();
   }
 }
@@ -317,10 +363,25 @@ function renderRepoBody(repo: string): HTMLElement {
   const quants = tiers.flatMap((t) => t.chips).filter((c) => c.kind === "quant");
   const read = quants.filter((c) => chipFits.has(fitKey(repo, c.file))).length;
   const first = quants.map((c) => chipFits.get(fitKey(repo, c.file))?.facts).find(Boolean);
-  body.append(el("div", "repo-facts note", [
+  // The model's shape and the header progress on the left, the app's "Will it fit?" on the right.
+  const top = el("div", "repo-top");
+  top.append(el("div", "repo-facts", [
     first ? `${first.expertCount ? "MoE" : "Dense"} · ${transformerLayers(first)} layers${first.trainedCtx ? ` · max context ${ctxLabel(first.trainedCtx)}` : ""}` : "",
     read < quants.length ? `Reading headers: ${read} of ${quants.length}` : "",
   ].filter(Boolean).join(" · ")));
+  if (quants.length && !prefs.moreDetails) {
+    const all = el("button", `fit-all${fitAll.has(repo) ? " on" : ""}`, "Will it fit? ");
+    all.type = "button";
+    all.title = "Check every quant against this machine";
+    all.setAttribute("aria-pressed", String(fitAll.has(repo)));
+    all.append(el("span", undefined, "❓"));
+    all.addEventListener("click", () => {
+      if (!fitAll.delete(repo)) fitAll.add(repo);
+      renderRepos();
+    });
+    top.append(all);
+  }
+  body.append(top);
   for (const tier of tiers) {
     const row = el("div", "tier");
     const chips = el("div", "chips");
@@ -330,7 +391,7 @@ function renderRepoBody(repo: string): HTMLElement {
   }
   // The clicked quant's verdict, or every quant's with More details on.
   const open = openChip.get(repo);
-  for (const c of prefs.moreDetails ? quants : quants.filter((q) => q.file === open)) {
+  for (const c of prefs.moreDetails || fitAll.has(repo) ? quants : quants.filter((q) => q.file === open)) {
     const fit = chipFit(repo, c);
     const d = el("div", "verdict");
     const h = el("div", "verdict-head");
@@ -358,8 +419,7 @@ function renderRepoBody(repo: string): HTMLElement {
 function renderRepos() {
   const list = $("repos");
   list.replaceChildren();
-  const page = pages[pageIndex];
-  for (const r of page?.results ?? []) {
+  for (const r of visibleResults()) {
     const item = el("div", `repo${expandedRepo === r.id ? " open" : ""}`);
     const head = el("button", "repo-head");
     head.type = "button";
@@ -389,8 +449,50 @@ function renderRepos() {
     list.append(item);
   }
   $<HTMLButtonElement>("prev").disabled = pageIndex === 0 || searching;
-  $<HTMLButtonElement>("next").disabled = searching || !(pageIndex + 1 < pages.length || pages[pageIndex]?.nextCursor);
+  $<HTMLButtonElement>("next").disabled = searching || !(filteredResults().length > (pageIndex + 1) * HF_PAGE_SIZE || lastCursor());
+  $("pager").hidden = !pages.length;
   $("pageNo").textContent = `Page ${pageIndex + 1}`;
+}
+
+/** The app's two-handle Parameters range: two native sliders over one drawn track. */
+function wireParams() {
+  const lo = $<HTMLInputElement>("paramsLo");
+  const hi = $<HTMLInputElement>("paramsHi");
+  const max = PARAMS_STOPS.length - 1;
+  const labels = $("paramsLabels");
+  for (const t of PARAMS_LABELS) labels.append(el("span", undefined, t));
+  for (const r of [lo, hi]) r.max = String(max);
+  const clear = $<HTMLButtonElement>("clearFilters");
+  const paint = () => {
+    lo.value = String(prefs.paramsLo);
+    hi.value = String(prefs.paramsHi);
+    const sel = $("paramsSel");
+    sel.style.left = `${(prefs.paramsLo / max) * 100}%`;
+    sel.style.right = `${100 - (prefs.paramsHi / max) * 100}%`;
+    [...labels.children].forEach((s, i) => s.classList.toggle("on", i === prefs.paramsLo || i === prefs.paramsHi));
+    clear.hidden = !paramsFiltered();
+  };
+  let timer = 0;
+  const changed = () => {
+    paint();
+    savePrefs();
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void refilter(), 150);
+  };
+  lo.addEventListener("input", () => {
+    prefs.paramsLo = Math.min(Number(lo.value), prefs.paramsHi);
+    changed();
+  });
+  hi.addEventListener("input", () => {
+    prefs.paramsHi = Math.max(Number(hi.value), prefs.paramsLo);
+    changed();
+  });
+  clear.addEventListener("click", () => {
+    prefs.paramsLo = 0;
+    prefs.paramsHi = max;
+    changed();
+  });
+  paint();
 }
 
 function wireSearch() {
@@ -427,7 +529,9 @@ function wireSearch() {
     renderDir();
     void runFreshSearch();
   });
+  wireParams();
   $("prev").addEventListener("click", () => {
+    setSearchMsg("");
     pageIndex = Math.max(0, pageIndex - 1);
     renderRepos();
   });
@@ -449,6 +553,21 @@ function render() {
   setHtml($("legend"), fitGrades(scale)
     .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
     .join(""));
+}
+
+/** The marks legend folds as in the popup: open by default, remembered. */
+function wireLegend() {
+  const head = $("legendHead");
+  const set = (open: boolean) => {
+    head.setAttribute("aria-expanded", String(open));
+    $("legend").hidden = !open;
+  };
+  set(prefs.legendOpen);
+  head.addEventListener("click", () => {
+    prefs.legendOpen = head.getAttribute("aria-expanded") !== "true";
+    savePrefs();
+    set(prefs.legendOpen);
+  });
 }
 
 /* ---------- the popup's checkboxes ---------- */
@@ -855,6 +974,7 @@ function init() {
   wireTheme();
   render();
   wireChecks();
+  wireLegend();
   wireSearch();
 
   // The GPU name is the browser's, as in the extension.
