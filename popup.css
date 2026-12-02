@@ -365,6 +365,8 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .keep-track .lever { position: absolute; top: 3px; width: 7px; height: 14px; margin-left: -3.5px; border-radius: 2.5px; background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-fg), var(--lever-shadow); cursor: grab; z-index: 1; }
 .keep-track .lever::after { content: ""; position: absolute; left: 2px; top: 2px; width: 1.2px; height: 10px; border-radius: 1px; background: #ffd08a; }
 .keep-track.drag .lever { cursor: grabbing; }
+/* The paddle is thin; what grabs it is an unseen box around it, 25px wide. */
+.keep-track .lever::before { content: ""; position: absolute; inset: -6px -9px; }
 .keep-track .val { position: absolute; top: 2px; line-height: 20px; font-size: 12px; color: var(--accent-text); white-space: nowrap; pointer-events: none; }
 /* The keep-free levers sit on their bar, like the What if lever. Only the
    lever moves up: the track stays on its row under the bar, so the bar's

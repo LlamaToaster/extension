@@ -3,7 +3,7 @@ import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
 import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamReading } from "./hardware";
-import { WHATIF_STOPS_GB } from "./settings";
+import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "./whatIfSlider";
 import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
 import { gradeSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
@@ -264,87 +264,20 @@ async function renderMemory() {
 
 // ------------------------------------------------------------ what if
 //
-// Imagined RAM/VRAM: the whole range shows at once, on fixed log-ish stops
-// (WHATIF_STOPS_GB) plus a stop at this machine's own size.
+// Imagined RAM/VRAM on the lever of whatIfSlider.ts.
 
-let whatIfOwn = { ram: 0, vram: 0 };
-const whatIfStopList: Record<"ram" | "vram", number[]> = { ram: [], vram: [] };
-/** The left half: every smaller step up to (and ending with) this machine's own size; empty when there is none. */
-const whatIfLowList: Record<"ram" | "vram", number[]> = { ram: [], vram: [] };
-const big = size;
-
-/** The right half's stops: this machine's own size first, then every larger step. */
-function whatIfRight(scale: "ram" | "vram" | "unified", own: number): number[] {
-  const larger = WHATIF_STOPS_GB[scale].map((g) => g * 1024).filter((s) => s > own + 256);
-  if (own > 0) return [own, ...larger];
-  // Nothing known for this card: the slider starts at 1 GB, with 1 and 2 GB before the usual steps.
-  return scale === "vram" ? [1024, 2048, ...larger] : larger;
-}
-/** The left half's stops: every smaller step, then this machine's own size. */
-function whatIfLeft(scale: "ram" | "vram" | "unified", own: number): number[] {
-  const smaller = WHATIF_STOPS_GB[scale].map((g) => g * 1024).filter((s) => s < own - 256);
-  return own > 0 && smaller.length ? [...smaller, own] : [];
-}
-/** A value's place between the stops as a continuous index (log-interpolated). */
-function whatIfPos(stops: number[], v: number): number {
-  const n = stops.length;
-  if (n < 2 || v <= stops[0]) return 0;
-  if (v >= stops[n - 1]) return n - 1;
-  let i = 0;
-  while (stops[i + 1] <= v) i++;
-  return i + Math.log(v / stops[i]) / Math.log(stops[i + 1] / stops[i]);
-}
-/** The value at a continuous index, in sensible round steps; the stops themselves stay exact. */
-function whatIfAt(stops: number[], t: number): number {
-  const i = Math.min(stops.length - 2, Math.max(0, Math.floor(t)));
-  if (stops.length < 2) return stops[0] ?? 0;
-  const v = stops[i] * Math.pow(stops[i + 1] / stops[i], t - i);
-  const step = v < 16384 ? 512 : v < 131072 ? 1024 : 8192;
-  return Math.min(stops[stops.length - 1], Math.max(stops[0], Math.round(v / step) * step));
-}
-const WHATIF_PULL_PX = 4;
-/** Where stop i sits along the bar: the right half, 50%..100%; with no size of this machine's own, the whole bar. */
-const whatIfPct = (i: number, n: number, own: number) => (own > 0 ? 50 : 0) + (n > 1 ? (i / (n - 1)) * (own > 0 ? 50 : 100) : 0);
-/** Where a value sits along the whole bar, 0..100%: up to this machine's own size the bar is
- * linear (the memory you have, 0..50%); above it the larger stops follow on a log scale. */
-function whatIfPlace(own: number, up: number[], v: number): number {
-  if (own > 0 && v < own) return Math.max(0, v / own) * 50;
-  return whatIfPct(whatIfPos(up, v), up.length, own);
-}
-/** Left half, as the keep-free lever moves: 0.1 GB steps, a slight pull onto every whole GB and the own size. */
-const WHATIF_MIN_MIB = 1024;
-function whatIfLinear(own: number, px: number, width: number): number {
-  const pull = Math.min(WHATIF_PULL_PX, (0.2 * width * 1024) / Math.max(own, 1)); // at most a fifth of the gap between whole GBs
-  const toX = (v: number) => (v / own) * width;
-  let best: number | null = null;
-  let bd = pull;
-  const stops = [own];
-  for (let g = 1024; g < own; g += 1024) stops.push(g);
-  for (const s of stops) {
-    const d = Math.abs(toX(s) - px);
-    if (d < bd) {
-      bd = d;
-      best = s;
-    }
-  }
-  if (best != null) return best;
-  const raw = (px / width) * own;
-  return Math.max(Math.min(WHATIF_MIN_MIB, own), Math.min(own, Math.round(raw / KEEP_STEP) * KEEP_STEP));
-}
+const whatIfModels: Record<"ram" | "vram", WhatIfModel> = { ram: whatIfModel("ram", 0), vram: whatIfModel("vram", 0) };
 
 function whatIfValue(id: "ram" | "vram"): number {
   const v = id === "ram" ? settings.whatIfRamMib : settings.whatIfVramMib;
-  return v ?? whatIfOwn[id];
+  return v ?? whatIfModels[id].own;
 }
 
 function renderWhatIf(real: MemoryPicture, ram: RamReading | null, llamaRam: number) {
   const unified = real.kind === "unified";
   const ownVram = real.kind === "vram" && !real.vramUnknown ? real.deviceTotalMib : 0;
-  whatIfOwn = { ram: real.ramTotalMib ?? 0, vram: ownVram };
-  whatIfStopList.ram = whatIfRight(unified ? "unified" : "ram", whatIfOwn.ram);
-  whatIfStopList.vram = whatIfRight("vram", whatIfOwn.vram);
-  whatIfLowList.ram = whatIfLeft(unified ? "unified" : "ram", whatIfOwn.ram);
-  whatIfLowList.vram = whatIfLeft("vram", whatIfOwn.vram);
+  whatIfModels.ram = whatIfModel(unified ? "unified" : "ram", real.ramTotalMib ?? 0);
+  whatIfModels.vram = whatIfModel("vram", ownVram);
   $<HTMLInputElement>("whatIfOn").checked = settings.whatIf;
   $("memory").classList.toggle("whatif", settings.whatIf);
   $("memTitle").textContent = settings.whatIf ? "What if" : "This machine";
@@ -356,34 +289,15 @@ function renderWhatIf(real: MemoryPicture, ram: RamReading | null, llamaRam: num
 
   // Left half: this machine as the common bars draw it (free / in use).
   if (ram) setBar("whatIfReal_ram", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
-  setBar("whatIfReal_vram", 0, deviceInUseMib(real), whatIfOwn.vram, real.measured ? barApps(helper?.apps, APP_MIN_MIB.vram) : []);
-  $("whatIfReal_ram").classList.toggle("empty", whatIfOwn.ram <= 0);
-  $("whatIfReal_vram").classList.toggle("empty", whatIfOwn.vram <= 0);
+  setBar("whatIfReal_vram", 0, deviceInUseMib(real), ownVram, real.measured ? barApps(helper?.apps, APP_MIN_MIB.vram) : []);
+  $("whatIfReal_ram").classList.toggle("empty", whatIfModels.ram.own <= 0);
+  $("whatIfReal_vram").classList.toggle("empty", ownVram <= 0);
 
   // Right half: the possible sizes, brighter up to the lever.
   for (const id of ["ram", "vram"] as const) {
-    const stops = whatIfStopList[id];
-    const value = whatIfValue(id);
-    const low = whatIfLowList[id];
-    const pct = whatIfPlace(whatIfOwn[id], stops, value);
-    const lowNotches = low.slice(0, -1).map((_, i) => `<i style="left:${((low[i] / whatIfOwn[id]) * 50).toFixed(3)}%"></i>`);
-    setHtml($(`whatIfNotches_${id}`), lowNotches
-      .concat(stops.map((_, i) => `<i${i === 0 && whatIfOwn[id] > 0 ? ' class="own"' : ""} style="left:${whatIfPct(i, stops.length, whatIfOwn[id]).toFixed(3)}%"></i>`))
-      .join(""));
-    $(`whatIf_${id}`).querySelector<HTMLElement>(".lever")!.style.left = `${pct}%`;
-    const own = whatIfOwn[id];
     const track = $(`whatIf_${id}`);
-    const lowest = own > 0 ? Math.min(WHATIF_MIN_MIB, own) : stops[0] ?? 0;
-    track.setAttribute("aria-valuemin", String(+(lowest / 1024).toFixed(1)));
-    track.setAttribute("aria-valuemax", String(+((stops[stops.length - 1] ?? own) / 1024).toFixed(1)));
-    track.setAttribute("aria-valuenow", String(+(value / 1024).toFixed(1)));
-    track.setAttribute("aria-valuetext", big(value));
-    track.setAttribute("aria-disabled", String(!stops.length));
-    const x = own > 0 ? value / own : 0;
-    if (own > 0) parts(`whatIfVal_${id}`, [big(value)], ` · ${x >= 10 ? x.toFixed(0) : x < 0.1 ? +x.toFixed(2) : +x.toFixed(1)}× yours`);
-    else if (stops.length && value > 0) parts(`whatIfVal_${id}`, [big(value)]);
-    else parts(`whatIfVal_${id}`, "none");
-    $(`whatIf_${id}`).title = `Imagined ${id === "ram" ? "RAM" : "VRAM"} size`;
+    drawWhatIf({ notches: $(`whatIfNotches_${id}`), track, value: $(`whatIfVal_${id}`) }, whatIfModels[id], whatIfValue(id));
+    track.title = `Imagined ${id === "ram" ? "RAM" : "VRAM"} size`;
   }
   const note = unified ? "The GPU share follows the unified memory size. " : "";
   $("whatIfNote").textContent = `${note}Marks on open pages are checked against this imagined machine, with all of it free.`;
@@ -392,71 +306,8 @@ function renderWhatIf(real: MemoryPicture, ram: RamReading | null, llamaRam: num
 function wireWhatIf() {
   $<HTMLInputElement>("whatIfOn").addEventListener("change", (e) => void save({ whatIf: (e.target as HTMLInputElement).checked }, true));
   for (const id of ["ram", "vram"] as const) {
-    const track = $(`whatIf_${id}`);
     const key = id === "ram" ? "whatIfRamMib" : "whatIfVramMib";
-    const pick = (clientX: number, now: boolean) => {
-      const stops = whatIfStopList[id];
-      if (!stops.length) return;
-      const r = track.getBoundingClientRect();
-      const f = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(r.width, 1)));
-      // Left of the middle: smaller sizes; right of it: larger ones. Smooth, with a pull
-      // onto the nearest notch when the lever is within a few pixels of it.
-      const own = whatIfOwn[id];
-      let value: number;
-      if (f < 0.5 && own > 0) {
-        value = whatIfLinear(own, f * r.width, r.width / 2);
-      } else {
-        // With a size of its own the stops fill the right half; without one they fill the whole bar.
-        const t = own > 0 ? (f <= 0.5 ? 0 : (f - 0.5) * 2 * (stops.length - 1)) : f * (stops.length - 1);
-        const pxPerStop = (own > 0 ? r.width / 2 : r.width) / Math.max(1, stops.length - 1);
-        const near = Math.round(t);
-        value = Math.abs(t - near) * pxPerStop <= WHATIF_PULL_PX ? stops[near] : whatIfAt(stops, t);
-      }
-      void save({ [key]: value } as Partial<Settings>, now);
-    };
-    let dragging = false;
-    track.addEventListener("pointerdown", (e) => {
-      dragging = true;
-      track.classList.add("drag");
-      track.setPointerCapture(e.pointerId);
-      pick(e.clientX, false);
-    });
-    track.addEventListener("pointermove", (e) => { if (dragging) pick(e.clientX, false); });
-    const end = (e: PointerEvent) => {
-      if (!dragging) return;
-      dragging = false;
-      track.classList.remove("drag");
-      pick(e.clientX, true);
-    };
-    track.addEventListener("pointerup", end);
-    track.addEventListener("pointercancel", end);
-    track.addEventListener("keydown", (e) => {
-      const stops = whatIfStopList[id];
-      if (!stops.length) return;
-      // Home / End: the smallest and the largest size, as on a native slider.
-      if (e.key === "Home" || e.key === "End") {
-        e.preventDefault();
-        const own = whatIfOwn[id];
-        const next = e.key === "End" ? stops[stops.length - 1] : own > 0 ? Math.min(WHATIF_MIN_MIB, own) : stops[0];
-        void save({ [key]: next } as Partial<Settings>, true);
-        return;
-      }
-      const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
-      if (!d) return;
-      e.preventDefault();
-      // Up to the own size: 0.1 GB (Shift: 1 GB) like the keep-free lever. Above it, notch to notch.
-      const cur = whatIfValue(id);
-      const own = whatIfOwn[id];
-      let next: number;
-      if (own > 0 && (cur < own - 1 || (d < 0 && cur <= own + 1))) {
-        const step = e.shiftKey ? 1024 : KEEP_STEP;
-        next = Math.max(Math.min(WHATIF_MIN_MIB, own), Math.min(own, Math.round((cur + d * step) / KEEP_STEP) * KEEP_STEP));
-        if (d > 0 && cur + step >= own) next = own;
-      } else {
-        next = d > 0 ? stops.find((s) => s > cur + 1) ?? stops[stops.length - 1] : stops.findLast((s) => s < cur - 1) ?? stops[0];
-      }
-      void save({ [key]: next } as Partial<Settings>, true);
-    });
+    wireWhatIfTrack($(`whatIf_${id}`), () => ({ model: whatIfModels[id], value: whatIfValue(id) }), (mib, final) => void save({ [key]: mib } as Partial<Settings>, final));
   }
 }
 

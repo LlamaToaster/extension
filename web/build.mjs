@@ -20,8 +20,10 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "icons"), { recursive: true });
 mkdirSync(join(out, "fonts"), { recursive: true });
 
-for (const f of ["index.html", "app.css"]) cpSync(join(here, f), join(out, f));
-for (const f of ["icon-32.png", "llama.png"]) cpSync(join(root, "icons", f), join(out, "icons", f));
+for (const f of ["index.html", "app.css", "terminal.css"]) cpSync(join(here, f), join(out, f));
+// The extension's own stylesheet: the page looks like its popup.
+cpSync(join(root, "popup.css"), join(out, "popup.css"));
+for (const f of ["icon-32.png", "llama-44.png", "llama-88.png", "llama-132.png", "wordmark.png"]) cpSync(join(root, "icons", f), join(out, "icons", f));
 
 const fontDir = join(root, "node_modules", "@fontsource");
 const fonts = {
@@ -37,6 +39,8 @@ await esbuild.build({
   entryPoints: { app: join(here, "app.ts") },
   outdir: out,
   bundle: true,
+  // The package root pulls in Node-only modules; its browser build does not.
+  alias: { "@huggingface/hub": join(root, "node_modules/@huggingface/hub/dist/browser/index.mjs") },
   format: "esm",
   target: "es2022",
   minify: true,
@@ -52,8 +56,9 @@ emoji: 🍞
 colorFrom: yellow
 colorTo: red
 sdk: static
+hf_oauth: true
 pinned: false
-short_description: Will this local AI model fit your PC? Layers in VRAM and context before you download.
+short_description: Will this local AI model fit your PC?
 ---
 
 The LlamaToaster fit check as a web page: paste a Hugging Face GGUF repository, say what your machine has, and see which quants fit.
