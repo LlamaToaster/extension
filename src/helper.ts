@@ -61,25 +61,142 @@ export interface HelperReading {
 
 export type HelperResult = { ok: true; reading: HelperReading } | { ok: false; missing: boolean; error: string };
 
-/** Ask the helper for a fresh reading. Only works from extension pages and the service worker. */
-export function readHelper(opts: { ram?: boolean; apps?: boolean } = {}): Promise<HelperResult> {
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendNativeMessage(HELPER_NAME, { cmd: "read", ram: !!opts.ram, apps: !!opts.apps }, (resp) => {
-        const err = chrome.runtime.lastError;
-        if (err || !resp) {
-          const msg = err?.message ?? "no reply";
-          resolve({ ok: false, missing: /not found|forbidden|not allowed/i.test(msg), error: msg });
-        } else if (!resp.ok) {
-          resolve({ ok: false, missing: false, error: String(resp.error ?? "helper error") });
-        } else {
-          resolve({ ok: true, reading: { os: resp.os, gpus: resp.gpus ?? [], ram: resp.ram ?? null, llamaRamMib: resp.llamaRamMib ?? 0, topRam: Array.isArray(resp.topRam) ? resp.topRam : null, readAt: Date.now() } });
-        }
-      });
-    } catch (e) {
-      resolve({ ok: false, missing: true, error: e instanceof Error ? e.message : String(e) });
-    }
-  });
+type ReadOpts = { ram?: boolean; apps?: boolean };
+
+/** A reply later than this means the host is stuck: its port is dropped and the requests waiting on it fail. */
+export const REPLY_TIMEOUT_MS = 15_000;
+/** The port stays open this long after the last reply, then closes and the host process exits. */
+export const IDLE_CLOSE_MS = 30_000;
+
+interface Asking {
+  key: string;
+  message: { cmd: "read"; ram: boolean; apps: boolean };
+  done: (r: HelperResult) => void;
+}
+
+// One long-lived native port per extension page or service worker. Starting the
+// host is the expensive part (PowerShell, then its first read), so the port stays
+// open and the host answers each request in turn. Replies carry no id, so one
+// request is on the wire at a time; a request identical to one still waiting
+// shares that request's answer.
+let port: chrome.runtime.Port | null = null;
+let onWire: Asking | null = null;
+let wireTimer: ReturnType<typeof setTimeout> | null = null;
+const waiting: Asking[] = [];
+const pending = new Map<string, Promise<HelperResult>>();
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function failure(msg: string, missing = /not found|forbidden|not allowed/i.test(msg)): HelperResult {
+  return { ok: false, missing, error: msg };
+}
+
+function toResult(resp: { ok?: boolean; error?: string; os?: string; gpus?: HelperGpu[]; ram?: HelperRam | null; llamaRamMib?: number; topRam?: HelperApp[] | null } | undefined): HelperResult {
+  if (!resp) return failure("no reply");
+  if (!resp.ok) return { ok: false, missing: false, error: String(resp.error ?? "helper error") };
+  return { ok: true, reading: { os: resp.os ?? "", gpus: resp.gpus ?? [], ram: resp.ram ?? null, llamaRamMib: resp.llamaRamMib ?? 0, topRam: Array.isArray(resp.topRam) ? resp.topRam : null, readAt: Date.now() } };
+}
+
+function settle(a: Asking, r: HelperResult) {
+  pending.delete(a.key);
+  a.done(r);
+}
+
+/** Fails the request on the wire and every request waiting behind it. */
+function failAll(msg: string, missing?: boolean) {
+  const failed = [onWire, ...waiting].filter((a): a is Asking => a !== null);
+  onWire = null;
+  waiting.length = 0;
+  if (wireTimer) clearTimeout(wireTimer);
+  wireTimer = null;
+  for (const a of failed) settle(a, failure(msg, missing));
+}
+
+function onMessage(resp: Parameters<typeof toResult>[0]) {
+  const a = onWire;
+  if (!a) return;
+  onWire = null;
+  if (wireTimer) clearTimeout(wireTimer);
+  wireTimer = null;
+  settle(a, toResult(resp));
+  pump();
+}
+
+function onDisconnect(closed: chrome.runtime.Port) {
+  // Reading lastError also stops Chrome logging it as unchecked.
+  const msg = chrome.runtime.lastError?.message ?? "The helper closed the connection.";
+  if (closed !== port) return; // a port this module already dropped
+  port = null;
+  failAll(msg);
+}
+
+function openPort(): chrome.runtime.Port {
+  if (!port) {
+    const p = chrome.runtime.connectNative(HELPER_NAME);
+    p.onMessage.addListener(onMessage);
+    p.onDisconnect.addListener(() => onDisconnect(p));
+    port = p;
+  }
+  return port;
+}
+
+function pump() {
+  if (onWire) return;
+  const next = waiting.shift();
+  if (!next) {
+    armIdleClose();
+    return;
+  }
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  onWire = next;
+  wireTimer = setTimeout(() => {
+    wireTimer = null;
+    const p = port;
+    port = null;
+    failAll(`The helper did not answer within ${REPLY_TIMEOUT_MS / 1000} s.`);
+    try { p?.disconnect(); } catch { /* already closed */ }
+  }, REPLY_TIMEOUT_MS);
+  let p: chrome.runtime.Port;
+  try {
+    p = openPort();
+  } catch (e) {
+    failAll(e instanceof Error ? e.message : String(e), true);
+    return;
+  }
+  try {
+    p.postMessage(next.message);
+  } catch {
+    // A host that is not installed closes the port: onDisconnect fails the request with Chrome's reason.
+  }
+}
+
+function armIdleClose() {
+  if (!port || idleTimer) return;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (onWire || waiting.length) return;
+    const p = port;
+    port = null;
+    try { p?.disconnect(); } catch { /* already closed */ }
+  }, IDLE_CLOSE_MS);
+}
+
+/** Ask the helper for a reading. Only works from extension pages and the service worker. */
+export function readHelper(opts: ReadOpts = {}): Promise<HelperResult> {
+  const message = { cmd: "read" as const, ram: !!opts.ram, apps: !!opts.apps };
+  const key = JSON.stringify(message);
+  const same = pending.get(key);
+  if (same) return same;
+  const answer = new Promise<HelperResult>((done) => waiting.push({ key, message, done }));
+  pending.set(key, answer);
+  pump();
+  return answer;
+}
+
+/** The apps lists are asked for on some polls only. On the others, keep the lists read last time. */
+export function keepAppsFrom(next: HelperReading, prev: HelperReading | null, asked: boolean): HelperReading {
+  if (asked || !prev) return next;
+  return { ...next, topRam: prev.topRam, gpus: next.gpus.map((g, i) => ({ ...g, apps: prev.gpus[i]?.apps })) };
 }
 
 /** The GPU a model would run on: the discrete card with the most VRAM, else the integrated one. */

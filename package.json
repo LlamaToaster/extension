@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "sync-shared": "node scripts/sync-shared.mjs",
     "test": "vitest run",
+    "record-replay": "node scripts/record-replay.mjs",
     "build:web": "node web/build.mjs",
     "serve:web": "node web/build.mjs --serve"
   },

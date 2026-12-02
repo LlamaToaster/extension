@@ -82,7 +82,7 @@ type Req =
   | { type: "hasCached"; id: number; repo: string }
   | { type: "ram"; id: number };
 
-// One helper call every few seconds at most: it spawns a process.
+// One helper call every few seconds at most: each one is a request on the helper port (helper.ts).
 let helperCache: { at: number; reading: HelperReading | null } | null = null;
 async function helperReading(): Promise<HelperReading | null> {
   if (helperCache && Date.now() - helperCache.at < 5000) return helperCache.reading;
@@ -90,6 +90,17 @@ async function helperReading(): Promise<HelperReading | null> {
   helperCache = { at: Date.now(), reading: r.ok ? r.reading : null };
   return helperCache.reading;
 }
+
+// The popup reads the helper through here, so the whole extension runs one host process
+// (each context that calls readHelper opens its own port, and with it its own host).
+chrome.runtime.onMessage.addListener((req: { type?: string; ram?: boolean; apps?: boolean }, _sender, reply) => {
+  if (req?.type !== "helperRead") return;
+  void readHelper({ ram: !!req.ram, apps: !!req.apps }).then((r) => {
+    if (r.ok) helperCache = { at: Date.now(), reading: r.reading };
+    reply(r);
+  });
+  return true;
+});
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "lt") return;
