@@ -27,7 +27,7 @@ main { min-width: 0; }
   .panel { border-right: 0; min-height: 0; }
 }
 
-/* Text fields in the popup's look: framed like its number fields. */
+/* Text fields in the popup's look: a framed well. */
 input[type="text"] {
   background: var(--well); color: var(--fg);
   border: 1px solid var(--border-strong); border-radius: 6px;
@@ -37,7 +37,12 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px
 /* The GPU name reads like the popup's plain value until it is clicked. */
 input.plain { background: transparent; border-color: transparent; text-align: right; width: 230px; padding: 0 2px; }
 input.plain:hover { border-color: var(--border); }
-input[type="number"] { width: 70px; }
+/* Memory size fields, as the popup's VRAM size: no frame, no spin arrows; a thin line marks focus. */
+.panel input[type="number"] { background: transparent; border: 0; border-radius: 0; padding: 2px; width: calc(5ch + 8px); margin-right: 2px;
+  appearance: textfield; -moz-appearance: textfield; font-weight: 600; caret-color: var(--fg-2); }
+.panel input[type="number"]::-webkit-inner-spin-button, .panel input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.panel input[type="number"]::placeholder { color: var(--muted); font-weight: 400; opacity: 0.3; }
+.panel input[type="number"]:focus { outline: 0; box-shadow: 0 1px 0 var(--accent); }
 
 .hf-in { display: flex; gap: 8px; justify-content: flex-end; align-items: baseline; }
 .hf-in input { width: 150px; }
@@ -57,7 +62,7 @@ footer .ext { margin: 0 0 4px; padding: 8px 10px; border: 1px solid var(--notice
 footer .ext a { color: var(--accent-text); }
 
 /* What if: the imagined sizes replace the machine's rows. */
-#memory:not(.whatif) .wi-in, #memory.whatif .real-in { display: none; }
+#memory.whatif .real-in { display: none; }
 #memory h2 { margin-bottom: 6px; }
 
 /* Search, as the app's Models page: a lede, a labelled field, then Parameters and Sort. */

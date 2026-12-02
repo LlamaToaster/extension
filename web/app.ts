@@ -16,6 +16,7 @@ import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_PAGE_SIZE, HF_S
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
 import { setHtml } from "../src/trustedHtml";
+import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "../src/whatIfSlider";
 import type { HfHardwareItem } from "../src/hfProfile";
 
 import { oauthHandleRedirectIfPresent, oauthLoginUrl } from "@huggingface/hub";
@@ -108,11 +109,11 @@ function gpuInfo(): GpuInfo {
   };
 }
 
-function machine(): MemoryPicture {
+function machine(s: Settings = settings()): MemoryPicture {
   const ramMib = prefs.ramGb * 1024;
   // The size typed on the page is the remembered (manual) one for this card; it has no browser reading here.
   const typed = prefs.vramGb != null ? { mib: Math.round(prefs.vramGb * 1024), source: "manual" as const } : null;
-  return memoryPicture(gpuInfo(), { totalMib: ramMib, availableMib: ramMib }, settings(), null, typed);
+  return memoryPicture(gpuInfo(), { totalMib: ramMib, availableMib: ramMib }, s, null, typed);
 }
 
 /* ---------- search and the quant table (as the LlamaToaster app's Models page) ---------- */
@@ -548,6 +549,7 @@ function render() {
   $("machineNote").textContent = prefs.hideNotices ? "" : mem.kind === "cpu" ? "CPU only: the model runs from RAM." : mem.vramUnknown ? "Type the VRAM size to check models." : "";
   renderKeep("ram");
   renderKeep("vram");
+  renderWhatIf();
   $("ctxValue").textContent = ctxLabel(prefs.ctx);
   renderRepos();
   setHtml($("legend"), fitGrades(scale)
@@ -579,19 +581,16 @@ function wireChecks() {
     box.addEventListener("change", () => {
       prefs[key] = box.checked;
       savePrefs();
-      renderWhatIf();
       render();
     });
   };
   check("moreDetails", "moreDetails");
   check("hideNotices", "hideNotices");
   check("whatIfOn", "whatIf");
-  for (const [id, key] of [["whatIfRam", "whatIfRamGb"], ["whatIfVram", "whatIfVramGb"]] as const) {
-    const input = $<HTMLInputElement>(id);
-    input.addEventListener("input", () => {
-      const n = Number(input.value);
-      if (input.value.trim() === "" || !Number.isFinite(n) || n < 0) return;
-      prefs[key] = n;
+  for (const id of ["ram", "vram"] as const) {
+    const key = id === "ram" ? "whatIfRamGb" : "whatIfVramGb";
+    wireWhatIfTrack($(`whatIf_${id}`), () => ({ model: whatIfModels[id], value: whatIfValue(id) }), (mib) => {
+      prefs[key] = mib / 1024;
       savePrefs();
       render();
     });
@@ -599,17 +598,31 @@ function wireChecks() {
   renderWhatIf();
 }
 
-/** What if: imagined RAM and VRAM replace yours in the checks; yours stay as they are. */
+/** What if: imagined RAM and VRAM replace yours in the checks, on the popup's lever; yours stay as they are. */
+const whatIfModels: Record<"ram" | "vram", WhatIfModel> = { ram: whatIfModel("ram", 0), vram: whatIfModel("vram", 0) };
+
+/** The imagined size, MiB; until the lever is moved, your own. */
+function whatIfValue(id: "ram" | "vram"): number {
+  const v = id === "ram" ? prefs.whatIfRamGb : prefs.whatIfVramGb;
+  return v == null ? whatIfModels[id].own : v * 1024;
+}
+
 function renderWhatIf() {
   $("memory").classList.toggle("whatif", prefs.whatIf);
   $("memTitle").textContent = prefs.whatIf ? "What if" : "This machine";
-  const unified = prefs.memType === "unified";
-  if (prefs.whatIfRamGb == null) prefs.whatIfRamGb = prefs.ramGb * 2;
-  if (prefs.whatIfVramGb == null) prefs.whatIfVramGb = (prefs.vramGb ?? 8) * 2;
-  $<HTMLInputElement>("whatIfRam").value = String(prefs.whatIfRamGb);
-  $<HTMLInputElement>("whatIfVram").value = String(prefs.whatIfVramGb);
+  const real = machine({ ...settings(), whatIf: false });
+  const unified = real.kind === "unified";
+  whatIfModels.ram = whatIfModel(unified ? "unified" : "ram", real.ramTotalMib ?? 0);
+  whatIfModels.vram = whatIfModel("vram", real.kind === "vram" && !real.vramUnknown ? real.deviceTotalMib : 0);
   $("whatIfVramRow").hidden = unified;
   $("whatIfRamLabel").textContent = unified ? "Unified memory" : "RAM";
+  for (const id of ["ram", "vram"] as const) {
+    // A page can't see what is in use: your own size is all free.
+    $(`whatIfReal_${id}`).classList.toggle("empty", whatIfModels[id].own <= 0);
+    const track = $(`whatIf_${id}`);
+    drawWhatIf({ notches: $(`whatIfNotches_${id}`), track, value: $(`whatIfVal_${id}`) }, whatIfModels[id], whatIfValue(id));
+    track.title = `Imagined ${id === "ram" ? "RAM" : "VRAM"} size`;
+  }
 }
 
 /* ---------- hardware from the Hugging Face profile ---------- */

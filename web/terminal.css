@@ -38,13 +38,12 @@
 :root[data-skin="terminal"] .row .k { text-transform: lowercase; }
 :root[data-skin="terminal"] .row .k::after { content: ":"; }
 
-/* Fields: an underline and a caret, no box. */
-:root[data-skin="terminal"] input[type="text"],
-:root[data-skin="terminal"] input[type="number"] {
+/* Fields: an underline and a caret, no box. The memory sizes stay bare (app.css), only the caret is amber. */
+:root[data-skin="terminal"] input[type="text"] {
   background: transparent; border: 0; border-bottom: 1px solid var(--border-strong); padding: 1px 2px; caret-color: var(--accent);
 }
-:root[data-skin="terminal"] input[type="text"]:focus,
-:root[data-skin="terminal"] input[type="number"]:focus { outline: 0; border-bottom-color: var(--accent); }
+:root[data-skin="terminal"] input[type="text"]:focus { outline: 0; border-bottom-color: var(--accent); }
+:root[data-skin="terminal"] .panel input[type="number"] { caret-color: var(--accent); }
 :root[data-skin="terminal"] .search { align-items: flex-end; }
 :root[data-skin="terminal"] .search::before { content: ">"; color: var(--accent-text); font-weight: 600; }
 

@@ -42,9 +42,17 @@
       <section id="memory">
         <h2 id="memTitle">This machine</h2>
         <label class="whatif-on" data-tip="What if you had more memory? Check models against bigger RAM and VRAM without changing your own."><input type="checkbox" id="whatIfOn"> What if I had more?</label>
-        <div class="wi-in">
-          <div class="row"><span class="k" id="whatIfRamLabel">RAM</span><span class="v"><input id="whatIfRam" type="number" min="1" step="1" inputmode="decimal"> GB</span></div>
-          <div class="row" id="whatIfVramRow"><span class="k">VRAM</span><span class="v"><input id="whatIfVram" type="number" min="0" step="1" inputmode="decimal"> GB</span></div>
+        <div class="wi">
+          <div class="row"><span class="k" id="whatIfRamLabel">RAM</span><span class="v" id="whatIfVal_ram"></span></div>
+          <div class="wi-notches" id="whatIfNotches_ram"></div>
+          <div class="wi-bar" id="whatIfBar_ram"><div class="bar wi-real" id="whatIfReal_ram"></div><div class="wi-proj"></div></div>
+          <div class="keep-track wi-track" id="whatIf_ram" role="slider" tabindex="0" aria-label="Imagined RAM size"><i class="lever"></i></div>
+          <div id="whatIfVramRow">
+          <div class="row"><span class="k">VRAM</span><span class="v" id="whatIfVal_vram"></span></div>
+          <div class="wi-notches" id="whatIfNotches_vram"></div>
+          <div class="wi-bar" id="whatIfBar_vram"><div class="bar wi-real" id="whatIfReal_vram"></div><div class="wi-proj"></div></div>
+          <div class="keep-track wi-track" id="whatIf_vram" role="slider" tabindex="0" aria-label="Imagined VRAM size"><i class="lever"></i></div>
+          </div>
         </div>
         <div class="real-in">
         <div class="row"><span class="k">Hugging Face</span>
