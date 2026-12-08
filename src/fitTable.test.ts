@@ -47,6 +47,40 @@ function expectColumnsAddUp(t: FitTable) {
   });
 }
 
+describe("MTP head and engram", () => {
+  const withExtras: ModelFacts = {
+    ...facts,
+    architecture: "qwen4exp",
+    mtpLayers: 1,
+    breakdown: { ...facts.breakdown, mtp: 460 * MB, row_tables: 10_987 * MB, row_tables_lazy: true },
+  };
+
+  it("lists the MTP head as not loaded and the engram's file size and resident part", () => {
+    const t = evaluateFit(withExtras, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.notes).toEqual([
+      ["MTP head", "0.4 GB · not loaded (only with MTP drafting on)"],
+      ["Engram", "10.7 GB on disk · ~0.4 GB in RAM at this context"],
+    ]);
+    const engram = t.memory.find((r) => r.label === "Engram")!;
+    expect(engram.cells[0]).toBeNull();
+    expect(engram.cells[1]).toBe(384);
+    expectColumnsAddUp(t);
+    expect(tableLines(t)).toContain("Engram: 10.7 GB on disk · ~0.4 GB in RAM at this context");
+  });
+
+  it("says a table read whole is loaded into RAM whole, and names Gemma's per-layer embeddings", () => {
+    const gemma: ModelFacts = { ...facts, architecture: "gemma3n", breakdown: { ...facts.breakdown, row_tables: 2048 * MB } };
+    const t = evaluateFit(gemma, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.notes).toEqual([["Per-layer embd", "2.0 GB · loaded into RAM whole"]]);
+    expect(t.memory.find((r) => r.label === "Per-layer embd")!.cells[1]).toBe(2048);
+    expectColumnsAddUp(t);
+  });
+
+  it("adds no notes for a model with neither", () => {
+    expect(evaluateFit(facts, vram(8), settings).table!.notes).toBeUndefined();
+  });
+});
+
 describe("verdicts", () => {
   it("names the context only when the model fits at it but not at its maximum", () => {
     expect(verdictLabel("gpu", 5, 131072)).toBe("Full GPU offload");

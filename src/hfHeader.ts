@@ -8,7 +8,7 @@
 // sizes are summed over all of them. Only header bytes are downloaded, never
 // weights: the read stops at the end of the tensor list.
 
-import { buildTensorLayerBreakdown, parseGgufInfo } from "../shared/gguf";
+import { buildTensorLayerBreakdown, parseGgufInfo, rowTablesReadLazily, type TensorSize } from "../shared/gguf";
 import type { KvLayout, TensorLayerBreakdown } from "../shared/vramEstimate";
 
 export const CHUNK_BYTES = 2 * 1024 * 1024;
@@ -52,7 +52,7 @@ interface TensorWalk {
   /** Byte length of the header (metadata + tensor info, padded to alignment). */
   headerEnd: number;
   architecture: string | null;
-  tensors: { name: string; offset: number }[];
+  tensors: { name: string; offset: number; rows: number }[];
 }
 
 /** Walks the header in `buf`; "more" when the buffer ends inside it. */
@@ -119,13 +119,16 @@ function walkHeader(buf: Uint8Array): TensorWalk | "more" | null {
         o += sz;
       }
     }
-    const tensors: { name: string; offset: number }[] = [];
+    const tensors: { name: string; offset: number; rows: number }[] = [];
     for (let i = 0; i < nTensors; i++) {
       const name = str();
       const nd = u32();
       if (nd > 8) return null;
-      skip(8 * nd + 4);
-      tensors.push({ name, offset: u64() });
+      // The last dimension is the row count (rowTableKind compares it).
+      let rows = 0;
+      for (let d = 0; d < nd; d++) rows = u64();
+      skip(4);
+      tensors.push({ name, offset: u64(), rows });
     }
     return { headerEnd: Math.ceil(o / alignment) * alignment, architecture, tensors };
   } catch (err) {
@@ -223,7 +226,7 @@ export async function readModelFacts(
   const shards = shardNames(file);
   let fetched = 0;
   let totalBytes = 0;
-  const allTensors: { name: string; size: number }[] = [];
+  const allTensors: TensorSize[] = [];
   let first: ShardHeader | null = null;
 
   for (const [i, shard] of shards.entries()) {
@@ -244,7 +247,7 @@ export async function readModelFacts(
     const sorted = h.walk.tensors.toSorted((a, b) => a.offset - b.offset);
     for (let k = 0; k < sorted.length; k++) {
       const next = k + 1 < sorted.length ? sorted[k + 1].offset : dataBytes;
-      allTensors.push({ name: sorted[k].name, size: Math.max(0, next - sorted[k].offset) });
+      allTensors.push({ name: sorted[k].name, size: Math.max(0, next - sorted[k].offset), rows: sorted[k].rows });
     }
   }
   if (!first) throw new HeaderError("No shards", "not_gguf");
@@ -267,7 +270,7 @@ export async function readModelFacts(
   );
   if (info.n_layer == null || info.n_layer <= 0) throw new HeaderError(`Cannot size this model (${info.debugReason ?? "no layer count"})`, "unsupported");
   if (!info.kv_layout) throw new HeaderError("Cannot read this model's attention layout", "unsupported");
-  const breakdown = shards.length > 1 ? buildTensorLayerBreakdown(allTensors, info.n_layer) : info.tensor_layer_bytes;
+  const breakdown = shards.length > 1 ? buildTensorLayerBreakdown(allTensors, info.n_layer, info.mtp_layers ?? 0, rowTablesReadLazily(first.walk.architecture)) : info.tensor_layer_bytes;
   if (!breakdown) throw new HeaderError("Cannot read this model's tensor list", "unsupported");
 
   return {
