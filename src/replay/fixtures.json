@@ -11,7 +11,7 @@
         "file": "Qwen3-0.6B-Q4_K_M.gguf",
         "shards": ["Qwen3-0.6B-Q4_K_M.gguf"],
         "totalBytes": 396705472,
-        "fetchedBytes": 8388608,
+        "fetchedBytes": 6291456,
         "architecture": "qwen3",
         "nLayer": 28,
         "mtpLayers": null,
@@ -944,7 +944,7 @@
         "file": "LFM2-1.2B-Q4_K_M.gguf",
         "shards": ["LFM2-1.2B-Q4_K_M.gguf"],
         "totalBytes": 730893248,
-        "fetchedBytes": 8388608,
+        "fetchedBytes": 4194304,
         "architecture": "lfm2",
         "nLayer": 16,
         "mtpLayers": null,
@@ -1255,7 +1255,7 @@
         "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
         "shards": ["Qwen3-30B-A3B-Q4_K_M.gguf"],
         "totalBytes": 18556686912,
-        "fetchedBytes": 8388608,
+        "fetchedBytes": 6291456,
         "architecture": "qwen3moe",
         "nLayer": 48,
         "mtpLayers": null,
@@ -1590,13 +1590,13 @@
           "ffn_down": [141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440, 141373440]
         },
         "layout": {
-          "full_k": 2048,
-          "full_v": 2048,
-          "swa_k": 10240,
-          "swa_v": 10240,
+          "full_k": 6144,
+          "full_v": 6144,
+          "swa_k": 6144,
+          "swa_v": 6144,
           "window": 128,
           "vocab": 201088,
-          "kinds": "sssssfsssssfsssssfsssssf",
+          "kinds": "sfsfsfsfsfsfsfsfsfsfsfsf",
           "full_max": 1024
         }
       },
@@ -1616,9 +1616,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 11,
-              "dev_used_mib": 7101,
+              "dev_used_mib": 7153,
               "host_used_mib": 4922,
-              "kv_mib": 62,
+              "kv_mib": 114,
               "compute_mib": 405
             }
           }
@@ -1637,10 +1637,10 @@
               "verdict": "partial",
               "layers_gpu": 25,
               "layers_total": 25,
-              "overflow_layers": 12,
-              "dev_used_mib": 7042,
-              "host_used_mib": 5521,
-              "kv_mib": 542,
+              "overflow_layers": 15,
+              "dev_used_mib": 7111,
+              "host_used_mib": 6464,
+              "kv_mib": 1554,
               "compute_mib": 405
             }
           }
@@ -1659,10 +1659,10 @@
               "verdict": "partial",
               "layers_gpu": 25,
               "layers_total": 25,
-              "overflow_layers": 13,
-              "dev_used_mib": 7150,
-              "host_used_mib": 5989,
-              "kv_mib": 1054,
+              "overflow_layers": 18,
+              "dev_used_mib": 7163,
+              "host_used_mib": 8012,
+              "kv_mib": 3090,
               "compute_mib": 405
             }
           }
@@ -1682,9 +1682,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11416,
+              "dev_used_mib": 11468,
               "host_used_mib": 607,
-              "kv_mib": 62,
+              "kv_mib": 114,
               "compute_mib": 405
             }
           }
@@ -1704,9 +1704,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11896,
+              "dev_used_mib": 12908,
               "host_used_mib": 667,
-              "kv_mib": 542,
+              "kv_mib": 1554,
               "compute_mib": 405
             }
           }
@@ -1726,9 +1726,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 12408,
+              "dev_used_mib": 14444,
               "host_used_mib": 731,
-              "kv_mib": 1054,
+              "kv_mib": 3090,
               "compute_mib": 405
             }
           }
@@ -1749,8 +1749,8 @@
               "layers_total": 25,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 11618,
-              "kv_mib": 62,
+              "host_used_mib": 11670,
+              "kv_mib": 114,
               "compute_mib": 992
             }
           }
@@ -1771,8 +1771,8 @@
               "layers_total": 25,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 12158,
-              "kv_mib": 542,
+              "host_used_mib": 13170,
+              "kv_mib": 1554,
               "compute_mib": 992
             }
           }
@@ -1793,8 +1793,8 @@
               "layers_total": 25,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 12734,
-              "kv_mib": 1054,
+              "host_used_mib": 14770,
+              "kv_mib": 3090,
               "compute_mib": 992
             }
           }
@@ -1814,9 +1814,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11416,
+              "dev_used_mib": 11468,
               "host_used_mib": 607,
-              "kv_mib": 62,
+              "kv_mib": 114,
               "compute_mib": 405
             }
           }
@@ -1836,9 +1836,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11896,
+              "dev_used_mib": 12908,
               "host_used_mib": 667,
-              "kv_mib": 542,
+              "kv_mib": 1554,
               "compute_mib": 405
             }
           }
@@ -1858,9 +1858,9 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 12408,
+              "dev_used_mib": 14444,
               "host_used_mib": 731,
-              "kv_mib": 1054,
+              "kv_mib": 3090,
               "compute_mib": 405
             }
           }
@@ -1877,7 +1877,7 @@
         "file": "Q4_K_M/gpt-oss-120b-Q4_K_M-00001-of-00002.gguf",
         "shards": ["Q4_K_M/gpt-oss-120b-Q4_K_M-00001-of-00002.gguf", "Q4_K_M/gpt-oss-120b-Q4_K_M-00002-of-00002.gguf"],
         "totalBytes": 62768723552,
-        "fetchedBytes": 23068672,
+        "fetchedBytes": 16777216,
         "architecture": "gpt-oss",
         "nLayer": 36,
         "mtpLayers": null,
@@ -1901,13 +1901,13 @@
           "ffn_down": [565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760, 565493760]
         },
         "layout": {
-          "full_k": 3072,
-          "full_v": 3072,
-          "swa_k": 15360,
-          "swa_v": 15360,
+          "full_k": 9216,
+          "full_v": 9216,
+          "swa_k": 9216,
+          "swa_v": 9216,
           "window": 128,
           "vocab": 201088,
-          "kinds": "sssssfsssssfsssssfsssssfsssssfsssssf",
+          "kinds": "sfsfsfsfsfsfsfsfsfsfsfsfsfsfsfsfsfsf",
           "full_max": 1024
         }
       },
@@ -1927,9 +1927,9 @@
               "layers_gpu": 37,
               "layers_total": 37,
               "overflow_layers": 33,
-              "dev_used_mib": 6832,
+              "dev_used_mib": 6910,
               "host_used_mib": 53792,
-              "kv_mib": 93,
+              "kv_mib": 171,
               "compute_mib": 662
             }
           }
@@ -1948,10 +1948,10 @@
               "verdict": "partial",
               "layers_gpu": 37,
               "layers_total": 37,
-              "overflow_layers": 34,
-              "dev_used_mib": 7074,
-              "host_used_mib": 54389,
-              "kv_mib": 813,
+              "overflow_layers": 35,
+              "dev_used_mib": 6974,
+              "host_used_mib": 56007,
+              "kv_mib": 2331,
               "compute_mib": 722
             }
           }
@@ -1968,12 +1968,12 @@
             "ctxCapped": true,
             "sim": {
               "verdict": "partial",
-              "layers_gpu": 37,
+              "layers_gpu": 29,
               "layers_total": 37,
-              "overflow_layers": 34,
-              "dev_used_mib": 6826,
-              "host_used_mib": 55533,
-              "kv_mib": 1581,
+              "overflow_layers": 27,
+              "dev_used_mib": 7091,
+              "host_used_mib": 58322,
+              "kv_mib": 4635,
               "compute_mib": 786
             }
           }
@@ -1993,9 +1993,9 @@
               "layers_gpu": 37,
               "layers_total": 37,
               "overflow_layers": 23,
-              "dev_used_mib": 23550,
-              "host_used_mib": 37073,
-              "kv_mib": 93,
+              "dev_used_mib": 23089,
+              "host_used_mib": 37613,
+              "kv_mib": 171,
               "compute_mib": 662
             }
           }
@@ -2014,10 +2014,10 @@
               "verdict": "partial",
               "layers_gpu": 37,
               "layers_total": 37,
-              "overflow_layers": 24,
-              "dev_used_mib": 23253,
-              "host_used_mib": 38210,
-              "kv_mib": 813,
+              "overflow_layers": 25,
+              "dev_used_mib": 23153,
+              "host_used_mib": 39828,
+              "kv_mib": 2331,
               "compute_mib": 722
             }
           }
@@ -2036,10 +2036,10 @@
               "verdict": "partial",
               "layers_gpu": 37,
               "layers_total": 37,
-              "overflow_layers": 24,
-              "dev_used_mib": 23544,
-              "host_used_mib": 38815,
-              "kv_mib": 1581,
+              "overflow_layers": 26,
+              "dev_used_mib": 23362,
+              "host_used_mib": 42051,
+              "kv_mib": 4635,
               "compute_mib": 786
             }
           }
@@ -2060,8 +2060,8 @@
               "layers_total": 37,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 59961,
-              "kv_mib": 93,
+              "host_used_mib": 60039,
+              "kv_mib": 171,
               "compute_mib": 992
             }
           }
@@ -2082,8 +2082,8 @@
               "layers_total": 37,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 60741,
-              "kv_mib": 813,
+              "host_used_mib": 62259,
+              "kv_mib": 2331,
               "compute_mib": 992
             }
           }
@@ -2104,8 +2104,8 @@
               "layers_total": 37,
               "overflow_layers": 0,
               "dev_used_mib": 992,
-              "host_used_mib": 61573,
-              "kv_mib": 1581,
+              "host_used_mib": 64627,
+              "kv_mib": 4635,
               "compute_mib": 992
             }
           }
@@ -2125,9 +2125,9 @@
               "layers_gpu": 37,
               "layers_total": 37,
               "overflow_layers": 8,
-              "dev_used_mib": 47818,
+              "dev_used_mib": 47896,
               "host_used_mib": 12805,
-              "kv_mib": 93,
+              "kv_mib": 171,
               "compute_mib": 662
             }
           }
@@ -2146,10 +2146,10 @@
               "verdict": "partial",
               "layers_gpu": 37,
               "layers_total": 37,
-              "overflow_layers": 8,
-              "dev_used_mib": 48059,
-              "host_used_mib": 13404,
-              "kv_mib": 813,
+              "overflow_layers": 9,
+              "dev_used_mib": 47959,
+              "host_used_mib": 15022,
+              "kv_mib": 2331,
               "compute_mib": 722
             }
           }
@@ -2158,20 +2158,20 @@
           "memory": "unified64",
           "ctx": 1048576,
           "expect": {
-            "level": "partial",
-            "grade": 3,
-            "mark": "✅",
-            "headline": "Full GPU offload · experts in RAM · no MTP head",
+            "level": "no_fit",
+            "grade": 0,
+            "mark": "❗",
+            "headline": "Not enough memory · no MTP head",
             "ctx": 131072,
             "ctxCapped": true,
             "sim": {
               "verdict": "partial",
               "layers_gpu": 37,
               "layers_total": 37,
-              "overflow_layers": 9,
-              "dev_used_mib": 47813,
-              "host_used_mib": 14547,
-              "kv_mib": 1581,
+              "overflow_layers": 11,
+              "dev_used_mib": 47631,
+              "host_used_mib": 17783,
+              "kv_mib": 4635,
               "compute_mib": 786
             }
           }
