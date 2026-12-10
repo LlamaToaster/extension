@@ -169,6 +169,7 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
       bytesK: bytesPerElement("f16"),
       bytesV: bytesPerElement("f16"),
       maxTensorMib: mem.maxTensorMib,
+      noScaledOnGpu: mem.noScaledOnGpu,
     });
     if (!sim) return null;
     // fit says "doesn't fit" when even no layers on the GPU leave too little

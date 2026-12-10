@@ -209,6 +209,9 @@ export interface MemoryPicture {
    * llama.cpp's Vulkan limit (larger tensors stay in RAM). Not set for NVIDIA
    * (CUDA has no such limit) or Apple. */
   maxTensorMib?: number;
+  /** Vulkan, assumed on the same cards: weights stored with a weight scale
+   * (NVFP4) stay in RAM. */
+  noScaledOnGpu?: boolean;
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
@@ -264,10 +267,10 @@ function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, h
  * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's. */
 export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): MemoryPicture {
   const limit = gpu?.maxBufferMib;
-  if (mem.kind !== "vram" || !limit) return mem;
+  if (mem.kind !== "vram" || !gpu) return mem;
   const id = `${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`;
   if (/nvidia|geforce|quadro|rtx|tesla|apple/i.test(id)) return mem;
-  return { ...mem, maxTensorMib: limit };
+  return { ...mem, noScaledOnGpu: true, ...(limit ? { maxTensorMib: limit } : {}) };
 }
 
 function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, saved: SavedVram): MemoryPicture {
