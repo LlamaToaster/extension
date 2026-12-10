@@ -106,6 +106,7 @@ export async function detectGpu(): Promise<GpuInfo> {
   let noGpu = false;
   let vramMib: number | null = null;
   let integrated: boolean | null = null;
+  let maxBufferMib: number | null = null;
   // WebGL names the card when it can. WebGPU is asked either way, for the memory
   // heaps and the adapter type, which only its adapter info gives (with the
   // developer flag). Its name, vendor and "no adapter" answers are used only
@@ -126,6 +127,8 @@ export async function detectGpu(): Promise<GpuInfo> {
       }
       vramMib = vramFromHeaps(info?.memoryHeaps);
       integrated = integratedFromType(info?.type);
+      const maxBuffer = adapter.limits?.maxBufferSize;
+      if (typeof maxBuffer === "number" && maxBuffer > 0) maxBufferMib = Math.floor(maxBuffer / 1048576);
     }
   } catch {
     // No WebGPU: fall back on WebGL alone.
@@ -145,6 +148,7 @@ export async function detectGpu(): Promise<GpuInfo> {
     noGpu,
     softwareRenderer,
     vramMib,
+    maxBufferMib,
     detectedAt: Date.now(),
   };
 }
@@ -201,6 +205,10 @@ export interface MemoryPicture {
   /** Unified memory fast enough to grade like VRAM (Apple silicon, Strix
    * Halo, GB10); an integrated GPU on ordinary DDR grades like the CPU. */
   fastUnified?: boolean;
+  /** Largest tensor the GPU takes, MiB: the browser's WebGPU buffer limit, used as
+   * llama.cpp's Vulkan limit (larger tensors stay in RAM). Not set for NVIDIA
+   * (CUDA has no such limit) or Apple. */
+  maxTensorMib?: number;
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
@@ -247,9 +255,19 @@ function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, h
     // The worker's measured total is the first source: nothing else overrides it.
     const total = helper.dedicatedTotalMib;
     const used = helper.dedicatedUsedMib ?? 0;
-    return { kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base };
+    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base }, gpu);
   }
-  return estimatedPicture(gpu, ram, s, saved);
+  return withTensorLimit(estimatedPicture(gpu, ram, s, saved), gpu);
+}
+
+/** NVIDIA cards most likely run CUDA and Apple runs Metal; other dedicated
+ * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's. */
+export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): MemoryPicture {
+  const limit = gpu?.maxBufferMib;
+  if (mem.kind !== "vram" || !limit) return mem;
+  const id = `${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`;
+  if (/nvidia|geforce|quadro|rtx|tesla|apple/i.test(id)) return mem;
+  return { ...mem, maxTensorMib: limit };
 }
 
 function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, saved: SavedVram): MemoryPicture {

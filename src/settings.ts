@@ -17,6 +17,8 @@ export interface GpuInfo {
    * "WebGPU Developer Features" flag). Null when not given; undefined in GpuInfo
    * saved before this was read. */
   vramMib?: number | null;
+  /** WebGPU's largest buffer, MiB (adapter.limits.maxBufferSize). Null when not read. */
+  maxBufferMib?: number | null;
   detectedAt: number;
 }
 

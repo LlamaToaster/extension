@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps } from "./hardware";
+import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps, withTensorLimit } from "./hardware";
 import { DEFAULT_SETTINGS, type GpuInfo } from "./settings";
 
 describe("cleanRendererName", () => {
@@ -116,5 +116,19 @@ describe("memoryPicture: Apple silicon's Metal limit", () => {
   });
   it("a helper without the field (older worker) falls back to the estimate", () => {
     expect(memoryPicture(mac, { totalMib: 32768, availableMib: 30000 }, DEFAULT_SETTINGS, helper()).deviceTotalMib).toBe(21845);
+  });
+});
+
+describe("withTensorLimit", () => {
+  const vram = { kind: "vram" as const, deviceTotalMib: 8192, deviceFreeMib: 8192, ramTotalMib: 32768, ramAvailableMib: 20000, vramUnknown: false, measured: false };
+  const gpu = (name: string, vendor: string | null, maxBufferMib: number | null) => ({ name, vendor, architecture: null, unified: false, noGpu: false, maxBufferMib, detectedAt: 0 });
+  it("uses WebGPU's buffer limit on AMD and Intel", () => {
+    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", 2048)).maxTensorMib).toBe(2048);
+    expect(withTensorLimit(vram, gpu("Intel(R) Arc(TM) A770 Graphics", null, 4096)).maxTensorMib).toBe(4096);
+  });
+  it("skips NVIDIA, unknown limits and non-dedicated memory", () => {
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 4090", null, 2048)).maxTensorMib).toBeUndefined();
+    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).maxTensorMib).toBeUndefined();
+    expect(withTensorLimit({ ...vram, kind: "unified" }, gpu("AMD Radeon Graphics", "amd", 2048)).maxTensorMib).toBeUndefined();
   });
 });
