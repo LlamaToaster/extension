@@ -55,6 +55,8 @@ export interface FitTable {
   used: FitRow;
   /** What each device holds; null under Total. */
   limit: FitRow;
+  /** More facts under Model and Context: the MTP head, the engram. */
+  notes?: [string, string][];
 }
 
 const MIB = 1048576;
@@ -248,9 +250,12 @@ export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBu
   const devWeights = Math.max(0, sim.dev_used_mib - devKv - devCompute);
   const hostKv = Math.max(0, sim.kv_mib - devKv);
   const hostBuffers = (facts.layout.no_cache ? 0 : (ctx * UBATCH * 2) / MIB) + HOST_COMPUTE_MIB;
-  const hostWeights = Math.max(0, sim.host_used_mib - hostKv - hostBuffers);
+  const rowTables = sim.row_tables_mib ?? 0;
+  const hostWeights = Math.max(0, sim.host_used_mib - hostKv - hostBuffers - rowTables);
   const ramLimit = budget.ramFreeMib;
-  const base = { model: modelLabel(facts), context: `${ctx.toLocaleString("en-US")} tokens` };
+  const notes = tableNotes(facts, sim);
+  const tableName = rowTableName(facts.architecture, sim.row_tables_kind);
+  const base = { model: modelLabel(facts), context: `${ctx.toLocaleString("en-US")} tokens`, ...(notes.length > 0 ? { notes } : {}) };
   // Under 0.05 GB shows as "—".
   const cell = (mib: number) => (mib >= 0.05 * 1024 ? mib : null);
 
@@ -263,6 +268,7 @@ export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBu
       counts: [],
       memory: [
         { label: "Weights", cells: [cell(devWeights + hostWeights)] },
+        ...(rowTables > 0 ? [{ label: tableName, cells: [cell(rowTables)] }] : []),
         { label: "KV cache", cells: [cell(sim.kv_mib)] },
         { label: "Compute", cells: [cell(devCompute)] },
         { label: "Buffers", cells: [cell(hostBuffers)] },
@@ -286,10 +292,31 @@ export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBu
     ...base,
     cols: ["VRAM", "RAM", "Total"],
     counts,
-    memory: [row("Weights", devWeights, hostWeights), row("KV cache", devKv, hostKv), row("Compute", devCompute, 0), row("Buffers", 0, hostBuffers)],
+    memory: [row("Weights", devWeights, hostWeights), ...(rowTables > 0 ? [row(tableName, 0, rowTables)] : []), row("KV cache", devKv, hostKv), row("Compute", devCompute, 0), row("Buffers", 0, hostBuffers)],
     used: { label: "Used", cells: [sim.dev_used_mib, sim.host_used_mib, sim.dev_used_mib + sim.host_used_mib] },
     limit: { label: "Limit", cells: [deviceLimitMib || null, ramLimit, null] },
   };
+}
+
+/** What the per-row lookup table is called, from its shape: Gemma's
+ * per-layer embeddings (one row per token) or an engram (n-gram hash
+ * buckets). Unknown shape falls back to the architecture. */
+export function rowTableName(architecture: string | null, kind?: "ple" | "engram"): string {
+  if (kind) return kind === "ple" ? "Per-layer embd" : "Engram";
+  return architecture === "gemma3n" || architecture === "gemma4" ? "Per-layer embd" : "Engram";
+}
+
+/** The facts under Model and Context: the MTP head's size and whether it is
+ * loaded, the engram's size on disk and how much of it is read. */
+export function tableNotes(facts: Pick<ModelFacts, "architecture">, sim: FitSimPoint): [string, string][] {
+  const notes: [string, string][] = [];
+  const gb = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
+  if (sim.mtp_mib) notes.push(["MTP head", sim.mtp_loaded ? `${gb(sim.mtp_mib)} · loaded` : `${gb(sim.mtp_mib)} · not loaded (only with MTP drafting on)`]);
+  if (sim.row_tables_file_mib) {
+    const read = sim.row_tables_mib ?? 0;
+    notes.push([rowTableName(facts.architecture, sim.row_tables_kind), read < sim.row_tables_file_mib ? `${gb(sim.row_tables_file_mib)} on disk · ~${gb(read)} in RAM at this context` : `${gb(sim.row_tables_file_mib)} · loaded into RAM whole`]);
+  }
+  return notes;
 }
 
 /** A GB cell: one decimal, "—" for nothing. */
@@ -300,7 +327,7 @@ export function gbCell(mib: number | null): string {
 /** The table as plain lines, for a page that shows text. */
 export function tableLines(t: FitTable | null): string[] {
   if (!t) return [];
-  const lines = [`Model: ${t.model}`, `Context: ${t.context}`];
+  const lines = [`Model: ${t.model}`, `Context: ${t.context}`, ...(t.notes ?? []).map(([k, v]) => `${k}: ${v}`)];
   const many = t.cols.length > 1;
   const head = many ? ` (${t.cols.join(" / ")})` : "";
   for (const r of t.counts) lines.push(`${r.label}${head}: ${r.cells.map((c) => c ?? "—").join(" / ")}`);
