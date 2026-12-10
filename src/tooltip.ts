@@ -23,7 +23,7 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
  *   Context  262,144 tokens
  *             VRAM   RAM  Total
  *   Layers      36    14     50
- *   GB ───────────────────────
+ *   GiB───────────────────────
  *   Weights    0.5  10.1   10.6
  *   ...
  *   Used       6.9  12.4   19.3
@@ -50,7 +50,7 @@ export function tipTable(doc: Document, verdict: string, t: FitTable): HTMLEleme
   };
   for (const r of t.counts) addRow(r, undefined, (v) => (v == null ? "—" : String(v)));
   const gbRule = el(doc, "tr", "lt-tip-rule");
-  const gbCellEl = el(doc, "td", "lt-tip-unit", "GB");
+  const gbCellEl = el(doc, "td", "lt-tip-unit", "GiB");
   gbCellEl.colSpan = t.cols.length + 1;
   gbRule.append(gbCellEl);
   table.append(gbRule);

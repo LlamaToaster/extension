@@ -21,7 +21,7 @@ const PULL_PX = 4;
 const MIN_MIB = 1024;
 
 /** "8 GB", "7.5 GB": whole sizes without a trailing ".0". */
-const size = (mib: number) => `${+(mib / 1024).toFixed(1)} GB`;
+const size = (mib: number) => `${+(mib / 1024).toFixed(1)} GiB`;
 
 export function whatIfModel(scale: WhatIfScale, own: number): WhatIfModel {
   const all = WHATIF_STOPS_GB[scale].map((g) => g * 1024);

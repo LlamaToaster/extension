@@ -13,9 +13,9 @@ import { browserFor, flagsPageUrl } from "./flags";
 import { getVramStore, rememberVram, savedVram, setManualVram, type VramSource } from "./vramMemory";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const gb = (mib: number, digits = 1) => `${(mib / 1024).toFixed(digits)} GB`;
+const gb = (mib: number, digits = 1) => `${(mib / 1024).toFixed(digits)} GiB`;
 /** "8 GB", "7.5 GB": whole sizes without a trailing ".0". */
-const size = (mib: number) => `${+(mib / 1024).toFixed(1)} GB`;
+const size = (mib: number) => `${+(mib / 1024).toFixed(1)} GiB`;
 const WORKERS_URL = "https://llamatoaster.com/workers";
 
 /** This page is the side panel (panel.html), not the toolbar popup. */
