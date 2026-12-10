@@ -120,6 +120,13 @@ describe("memoryPicture: Apple silicon's Metal limit", () => {
 });
 
 describe("withTensorLimit", () => {
+  it("marks the cards taken for Vulkan as keeping scaled weights in RAM, with or without a limit", () => {
+    const card = (name: string, maxBufferMib: number | null) => ({ name, vendor: null, maxBufferMib }) as unknown as Parameters<typeof withTensorLimit>[1];
+    const mem = { kind: "vram" } as Parameters<typeof withTensorLimit>[0];
+    expect(withTensorLimit(mem, card("AMD Radeon RX 6600 XT", null)).noScaledOnGpu).toBe(true);
+    expect(withTensorLimit(mem, card("NVIDIA GeForce RTX 4090", 2048)).noScaledOnGpu).toBeUndefined();
+  });
+
   const vram = { kind: "vram" as const, deviceTotalMib: 8192, deviceFreeMib: 8192, ramTotalMib: 32768, ramAvailableMib: 20000, vramUnknown: false, measured: false };
   const gpu = (name: string, vendor: string | null, maxBufferMib: number | null) => ({ name, vendor, architecture: null, unified: false, noGpu: false, maxBufferMib, detectedAt: 0 });
   it("uses WebGPU's buffer limit on AMD and Intel", () => {

@@ -33,8 +33,9 @@ void applyDock();
 
 // Bumped when ModelFacts gained mtpLayers: an entry cached without it would read
 // as "no MTP head" for a quant that keeps one. 3: the breakdown keeps the MTP
-// head and the engram (per_layer_token_embd) apart from the weights it places.
-const FACTS_VERSION = 3;
+// head and the engram (per_layer_token_embd) apart from the weights it places. 4: the
+// breakdown records weights stored with a weight scale.
+const FACTS_VERSION = 4;
 const MAX_CACHED = 400;
 
 interface CachedFacts {
