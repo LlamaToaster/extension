@@ -61,10 +61,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 1129,
+              "dev_used_mib": 1133,
               "host_used_mib": 142,
               "kv_mib": 448,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -83,10 +83,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -105,10 +105,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -127,10 +127,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 1129,
+              "dev_used_mib": 1133,
               "host_used_mib": 142,
               "kv_mib": 448,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -149,10 +149,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -171,10 +171,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -193,10 +193,10 @@
               "layers_gpu": 0,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 430,
+              "dev_used_mib": 434,
               "host_used_mib": 841,
               "kv_mib": 448,
-              "compute_mib": 430
+              "compute_mib": 434
             }
           }
         },
@@ -215,10 +215,10 @@
               "layers_gpu": 0,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 430,
+              "dev_used_mib": 470,
               "host_used_mib": 4909,
               "kv_mib": 4480,
-              "compute_mib": 430
+              "compute_mib": 470
             }
           }
         },
@@ -237,10 +237,10 @@
               "layers_gpu": 0,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 430,
+              "dev_used_mib": 470,
               "host_used_mib": 4909,
               "kv_mib": 4480,
-              "compute_mib": 430
+              "compute_mib": 470
             }
           }
         },
@@ -259,10 +259,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 1129,
+              "dev_used_mib": 1133,
               "host_used_mib": 142,
               "kv_mib": 448,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -281,10 +281,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -303,10 +303,10 @@
               "layers_gpu": 29,
               "layers_total": 29,
               "overflow_layers": 0,
-              "dev_used_mib": 5161,
+              "dev_used_mib": 5201,
               "host_used_mib": 178,
               "kv_mib": 4480,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         }
@@ -372,10 +372,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1153,
+              "dev_used_mib": 1157,
               "host_used_mib": 225,
               "kv_mib": 128,
-              "compute_mib": 263
+              "compute_mib": 267
             }
           }
         },
@@ -394,10 +394,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 3073,
+              "dev_used_mib": 3137,
               "host_used_mib": 285,
               "kv_mib": 2048,
-              "compute_mib": 263
+              "compute_mib": 327
             }
           }
         },
@@ -416,10 +416,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 5121,
+              "dev_used_mib": 5249,
               "host_used_mib": 349,
               "kv_mib": 4096,
-              "compute_mib": 263
+              "compute_mib": 391
             }
           }
         },
@@ -438,10 +438,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1153,
+              "dev_used_mib": 1157,
               "host_used_mib": 225,
               "kv_mib": 128,
-              "compute_mib": 263
+              "compute_mib": 267
             }
           }
         },
@@ -460,10 +460,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 3073,
+              "dev_used_mib": 3137,
               "host_used_mib": 285,
               "kv_mib": 2048,
-              "compute_mib": 263
+              "compute_mib": 327
             }
           }
         },
@@ -482,10 +482,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 5121,
+              "dev_used_mib": 5249,
               "host_used_mib": 349,
               "kv_mib": 4096,
-              "compute_mib": 263
+              "compute_mib": 391
             }
           }
         },
@@ -504,10 +504,10 @@
               "layers_gpu": 0,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 468,
+              "dev_used_mib": 472,
               "host_used_mib": 911,
               "kv_mib": 128,
-              "compute_mib": 468
+              "compute_mib": 472
             }
           }
         },
@@ -526,10 +526,10 @@
               "layers_gpu": 0,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 468,
+              "dev_used_mib": 532,
               "host_used_mib": 2891,
               "kv_mib": 2048,
-              "compute_mib": 468
+              "compute_mib": 532
             }
           }
         },
@@ -548,10 +548,10 @@
               "layers_gpu": 0,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 468,
+              "dev_used_mib": 596,
               "host_used_mib": 5003,
               "kv_mib": 4096,
-              "compute_mib": 468
+              "compute_mib": 596
             }
           }
         },
@@ -570,10 +570,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1153,
+              "dev_used_mib": 1157,
               "host_used_mib": 225,
               "kv_mib": 128,
-              "compute_mib": 263
+              "compute_mib": 267
             }
           }
         },
@@ -592,10 +592,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 3073,
+              "dev_used_mib": 3137,
               "host_used_mib": 285,
               "kv_mib": 2048,
-              "compute_mib": 263
+              "compute_mib": 327
             }
           }
         },
@@ -614,10 +614,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 5121,
+              "dev_used_mib": 5249,
               "host_used_mib": 349,
               "kv_mib": 4096,
-              "compute_mib": 263
+              "compute_mib": 391
             }
           }
         }
@@ -683,10 +683,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1324,
+              "dev_used_mib": 1328,
               "host_used_mib": 326,
               "kv_mib": 38,
-              "compute_mib": 524
+              "compute_mib": 528
             }
           }
         },
@@ -705,10 +705,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         },
@@ -727,10 +727,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         },
@@ -749,10 +749,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1324,
+              "dev_used_mib": 1328,
               "host_used_mib": 326,
               "kv_mib": 38,
-              "compute_mib": 524
+              "compute_mib": 528
             }
           }
         },
@@ -771,10 +771,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         },
@@ -793,10 +793,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         },
@@ -815,10 +815,10 @@
               "layers_gpu": 0,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 830,
+              "dev_used_mib": 834,
               "host_used_mib": 820,
               "kv_mib": 38,
-              "compute_mib": 830
+              "compute_mib": 834
             }
           }
         },
@@ -837,10 +837,10 @@
               "layers_gpu": 0,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 830,
+              "dev_used_mib": 862,
               "host_used_mib": 960,
               "kv_mib": 150,
-              "compute_mib": 830
+              "compute_mib": 862
             }
           }
         },
@@ -859,10 +859,10 @@
               "layers_gpu": 0,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 830,
+              "dev_used_mib": 862,
               "host_used_mib": 960,
               "kv_mib": 150,
-              "compute_mib": 830
+              "compute_mib": 862
             }
           }
         },
@@ -881,10 +881,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1324,
+              "dev_used_mib": 1328,
               "host_used_mib": 326,
               "kv_mib": 38,
-              "compute_mib": 524
+              "compute_mib": 528
             }
           }
         },
@@ -903,10 +903,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         },
@@ -925,10 +925,10 @@
               "layers_gpu": 27,
               "layers_total": 27,
               "overflow_layers": 0,
-              "dev_used_mib": 1436,
+              "dev_used_mib": 1468,
               "host_used_mib": 354,
               "kv_mib": 150,
-              "compute_mib": 524
+              "compute_mib": 556
             }
           }
         }
@@ -994,10 +994,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 883,
+              "dev_used_mib": 887,
               "host_used_mib": 125,
               "kv_mib": 48,
-              "compute_mib": 140
+              "compute_mib": 144
             }
           }
         },
@@ -1016,10 +1016,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1603,
+              "dev_used_mib": 1667,
               "host_used_mib": 185,
               "kv_mib": 768,
-              "compute_mib": 140
+              "compute_mib": 204
             }
           }
         },
@@ -1038,10 +1038,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 2384,
+              "dev_used_mib": 2460,
               "host_used_mib": 246,
               "kv_mib": 1500,
-              "compute_mib": 189
+              "compute_mib": 265
             }
           }
         },
@@ -1060,10 +1060,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 883,
+              "dev_used_mib": 887,
               "host_used_mib": 125,
               "kv_mib": 48,
-              "compute_mib": 140
+              "compute_mib": 144
             }
           }
         },
@@ -1082,10 +1082,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1603,
+              "dev_used_mib": 1667,
               "host_used_mib": 185,
               "kv_mib": 768,
-              "compute_mib": 140
+              "compute_mib": 204
             }
           }
         },
@@ -1104,10 +1104,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 2384,
+              "dev_used_mib": 2460,
               "host_used_mib": 246,
               "kv_mib": 1500,
-              "compute_mib": 189
+              "compute_mib": 265
             }
           }
         },
@@ -1126,10 +1126,10 @@
               "layers_gpu": 0,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 245,
+              "dev_used_mib": 249,
               "host_used_mib": 763,
               "kv_mib": 48,
-              "compute_mib": 245
+              "compute_mib": 249
             }
           }
         },
@@ -1148,10 +1148,10 @@
               "layers_gpu": 0,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 256,
+              "dev_used_mib": 309,
               "host_used_mib": 1543,
               "kv_mib": 768,
-              "compute_mib": 256
+              "compute_mib": 309
             }
           }
         },
@@ -1192,10 +1192,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 883,
+              "dev_used_mib": 887,
               "host_used_mib": 125,
               "kv_mib": 48,
-              "compute_mib": 140
+              "compute_mib": 144
             }
           }
         },
@@ -1214,10 +1214,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 1603,
+              "dev_used_mib": 1667,
               "host_used_mib": 185,
               "kv_mib": 768,
-              "compute_mib": 140
+              "compute_mib": 204
             }
           }
         },
@@ -1236,10 +1236,10 @@
               "layers_gpu": 17,
               "layers_total": 17,
               "overflow_layers": 0,
-              "dev_used_mib": 2384,
+              "dev_used_mib": 2460,
               "host_used_mib": 246,
               "kv_mib": 1500,
-              "compute_mib": 189
+              "compute_mib": 265
             }
           }
         }
@@ -1305,10 +1305,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 32,
-              "dev_used_mib": 7106,
+              "dev_used_mib": 7110,
               "host_used_mib": 11298,
               "kv_mib": 384,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -1327,10 +1327,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 43,
-              "dev_used_mib": 7025,
+              "dev_used_mib": 7057,
               "host_used_mib": 14879,
               "kv_mib": 3840,
-              "compute_mib": 318
+              "compute_mib": 349
             }
           }
         },
@@ -1349,10 +1349,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 43,
-              "dev_used_mib": 7025,
+              "dev_used_mib": 7057,
               "host_used_mib": 14879,
               "kv_mib": 3840,
-              "compute_mib": 318
+              "compute_mib": 349
             }
           }
         },
@@ -1371,10 +1371,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 18217,
+              "dev_used_mib": 18221,
               "host_used_mib": 187,
               "kv_mib": 384,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -1393,10 +1393,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 21673,
+              "dev_used_mib": 21713,
               "host_used_mib": 223,
               "kv_mib": 3840,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -1415,10 +1415,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 21673,
+              "dev_used_mib": 21713,
               "host_used_mib": 223,
               "kv_mib": 3840,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -1437,10 +1437,10 @@
               "layers_gpu": 0,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 552,
+              "dev_used_mib": 556,
               "host_used_mib": 18095,
               "kv_mib": 384,
-              "compute_mib": 552
+              "compute_mib": 556
             }
           }
         },
@@ -1459,10 +1459,10 @@
               "layers_gpu": 0,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 552,
+              "dev_used_mib": 592,
               "host_used_mib": 21587,
               "kv_mib": 3840,
-              "compute_mib": 552
+              "compute_mib": 592
             }
           }
         },
@@ -1481,10 +1481,10 @@
               "layers_gpu": 0,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 552,
+              "dev_used_mib": 592,
               "host_used_mib": 21587,
               "kv_mib": 3840,
-              "compute_mib": 552
+              "compute_mib": 592
             }
           }
         },
@@ -1503,10 +1503,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 18217,
+              "dev_used_mib": 18221,
               "host_used_mib": 187,
               "kv_mib": 384,
-              "compute_mib": 309
+              "compute_mib": 313
             }
           }
         },
@@ -1525,10 +1525,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 21673,
+              "dev_used_mib": 21713,
               "host_used_mib": 223,
               "kv_mib": 3840,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         },
@@ -1547,10 +1547,10 @@
               "layers_gpu": 49,
               "layers_total": 49,
               "overflow_layers": 0,
-              "dev_used_mib": 21673,
+              "dev_used_mib": 21713,
               "host_used_mib": 223,
               "kv_mib": 3840,
-              "compute_mib": 309
+              "compute_mib": 349
             }
           }
         }
@@ -1616,10 +1616,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 11,
-              "dev_used_mib": 7153,
+              "dev_used_mib": 7157,
               "host_used_mib": 4922,
               "kv_mib": 114,
-              "compute_mib": 405
+              "compute_mib": 409
             }
           }
         },
@@ -1638,10 +1638,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 15,
-              "dev_used_mib": 7111,
-              "host_used_mib": 6464,
+              "dev_used_mib": 7039,
+              "host_used_mib": 6599,
               "kv_mib": 1554,
-              "compute_mib": 405
+              "compute_mib": 469
             }
           }
         },
@@ -1659,11 +1659,11 @@
               "verdict": "partial",
               "layers_gpu": 25,
               "layers_total": 25,
-              "overflow_layers": 18,
-              "dev_used_mib": 7163,
-              "host_used_mib": 8012,
+              "overflow_layers": 19,
+              "dev_used_mib": 7157,
+              "host_used_mib": 8146,
               "kv_mib": 3090,
-              "compute_mib": 405
+              "compute_mib": 533
             }
           }
         },
@@ -1682,10 +1682,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11468,
+              "dev_used_mib": 11472,
               "host_used_mib": 607,
               "kv_mib": 114,
-              "compute_mib": 405
+              "compute_mib": 409
             }
           }
         },
@@ -1704,10 +1704,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 12908,
+              "dev_used_mib": 12972,
               "host_used_mib": 667,
               "kv_mib": 1554,
-              "compute_mib": 405
+              "compute_mib": 469
             }
           }
         },
@@ -1726,10 +1726,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 14444,
+              "dev_used_mib": 14572,
               "host_used_mib": 731,
               "kv_mib": 3090,
-              "compute_mib": 405
+              "compute_mib": 533
             }
           }
         },
@@ -1748,10 +1748,10 @@
               "layers_gpu": 0,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 996,
               "host_used_mib": 11670,
               "kv_mib": 114,
-              "compute_mib": 992
+              "compute_mib": 996
             }
           }
         },
@@ -1770,10 +1770,10 @@
               "layers_gpu": 0,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 1056,
               "host_used_mib": 13170,
               "kv_mib": 1554,
-              "compute_mib": 992
+              "compute_mib": 1056
             }
           }
         },
@@ -1792,10 +1792,10 @@
               "layers_gpu": 0,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 1120,
               "host_used_mib": 14770,
               "kv_mib": 3090,
-              "compute_mib": 992
+              "compute_mib": 1120
             }
           }
         },
@@ -1814,10 +1814,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 11468,
+              "dev_used_mib": 11472,
               "host_used_mib": 607,
               "kv_mib": 114,
-              "compute_mib": 405
+              "compute_mib": 409
             }
           }
         },
@@ -1836,10 +1836,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 12908,
+              "dev_used_mib": 12972,
               "host_used_mib": 667,
               "kv_mib": 1554,
-              "compute_mib": 405
+              "compute_mib": 469
             }
           }
         },
@@ -1858,10 +1858,10 @@
               "layers_gpu": 25,
               "layers_total": 25,
               "overflow_layers": 0,
-              "dev_used_mib": 14444,
+              "dev_used_mib": 14572,
               "host_used_mib": 731,
               "kv_mib": 3090,
-              "compute_mib": 405
+              "compute_mib": 533
             }
           }
         }
@@ -2059,10 +2059,10 @@
               "layers_gpu": 0,
               "layers_total": 37,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 996,
               "host_used_mib": 60039,
               "kv_mib": 171,
-              "compute_mib": 992
+              "compute_mib": 996
             }
           }
         },
@@ -2081,10 +2081,10 @@
               "layers_gpu": 0,
               "layers_total": 37,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 1056,
               "host_used_mib": 62259,
               "kv_mib": 2331,
-              "compute_mib": 992
+              "compute_mib": 1056
             }
           }
         },
@@ -2103,10 +2103,10 @@
               "layers_gpu": 0,
               "layers_total": 37,
               "overflow_layers": 0,
-              "dev_used_mib": 992,
+              "dev_used_mib": 1120,
               "host_used_mib": 64627,
               "kv_mib": 4635,
-              "compute_mib": 992
+              "compute_mib": 1120
             }
           }
         },
