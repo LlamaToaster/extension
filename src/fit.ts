@@ -311,7 +311,7 @@ export function rowTableName(architecture: string | null, kind?: "ple" | "engram
  * loaded, the engram's size on disk and how much of it is read. */
 export function tableNotes(facts: Pick<ModelFacts, "architecture">, sim: FitSimPoint): [string, string][] {
   const notes: [string, string][] = [];
-  const gb = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
+  const gb = (mib: number) => `${(mib / 1024).toFixed(1)} GiB`;
   if (sim.mtp_mib) notes.push(["MTP head", sim.mtp_loaded ? `${gb(sim.mtp_mib)} · loaded` : `${gb(sim.mtp_mib)} · not loaded (only with MTP drafting on)`]);
   if (sim.row_tables_file_mib) {
     const read = sim.row_tables_mib ?? 0;
@@ -332,8 +332,8 @@ export function tableLines(t: FitTable | null): string[] {
   const many = t.cols.length > 1;
   const head = many ? ` (${t.cols.join(" / ")})` : "";
   for (const r of t.counts) lines.push(`${r.label}${head}: ${r.cells.map((c) => c ?? "—").join(" / ")}`);
-  for (const r of [...t.memory, t.used]) lines.push(`${r.label}${head}: ${r.cells.map(gbCell).join(" / ")} GB`);
+  for (const r of [...t.memory, t.used]) lines.push(`${r.label}${head}: ${r.cells.map(gbCell).join(" / ")} GiB`);
   const limit = many ? t.limit.cells.slice(0, 2) : t.limit.cells;
-  lines.push(`Limit${many ? ` (${t.cols.slice(0, 2).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GB`);
+  lines.push(`Limit${many ? ` (${t.cols.slice(0, 2).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GiB`);
   return lines;
 }
