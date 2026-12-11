@@ -547,9 +547,11 @@ function render() {
   const scale = memoryScale(mem);
   // Only what the bars can't show.
   $("machineNote").textContent = prefs.hideNotices ? "" : mem.kind === "cpu" ? "CPU only: the model runs from RAM." : mem.vramUnknown ? "Type the VRAM size to check models." : "";
+  // What if goes first: it shows or hides the real-memory block, and Keep free
+  // places its value by measuring that block (all zeros while it is hidden).
+  renderWhatIf();
   renderKeep("ram");
   renderKeep("vram");
-  renderWhatIf();
   $("ctxValue").textContent = ctxLabel(prefs.ctx);
   renderRepos();
   setHtml($("legend"), fitGrades(scale)
