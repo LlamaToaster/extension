@@ -212,13 +212,18 @@ export interface MemoryPicture {
   /** Vulkan, assumed on the same cards: weights stored with a weight scale
    * (NVFP4) stay in RAM. */
   noScaledOnGpu?: boolean;
+  /** Metal (Apple): every flash-attention node reserves an F16 copy of K and V
+   * in the compute buffer. */
+  faKvF16?: boolean;
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
 export type SavedVram = { mib: number; source: VramSource } | null;
 
 export function memoryPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {
-  const real = realPicture(gpu, ram, s, helper, saved);
+  const found = realPicture(gpu, ram, s, helper, saved);
+  const apple = helper?.vendor === "Apple" || /apple/i.test(`${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`);
+  const real = apple && found.kind !== "cpu" ? { ...found, faKvF16: true } : found;
   return s.whatIf ? whatIfPicture(real, s) : real;
 }
 
