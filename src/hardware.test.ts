@@ -139,3 +139,13 @@ describe("withTensorLimit", () => {
     expect(withTensorLimit({ ...vram, kind: "unified" }, gpu("AMD Radeon Graphics", "amd", 2048)).maxTensorMib).toBeUndefined();
   });
 });
+
+describe("memoryPicture: Metal flash-attention copy", () => {
+  const ram = { totalMib: 32768, availableMib: 20000 };
+  const apple: GpuInfo = { name: "Apple M1 Pro", vendor: "apple", architecture: "metal-3", unified: true, noGpu: false, vramMib: null, detectedAt: 0 };
+  const amd: GpuInfo = { name: "AMD Radeon RX 6600 XT", vendor: "amd", architecture: "rdna-2", unified: false, noGpu: false, vramMib: 8146, detectedAt: 0 };
+  it("is set on Apple and nowhere else", () => {
+    expect(memoryPicture(apple, ram, DEFAULT_SETTINGS).faKvF16).toBe(true);
+    expect(memoryPicture(amd, ram, DEFAULT_SETTINGS).faKvF16).toBeUndefined();
+  });
+});
