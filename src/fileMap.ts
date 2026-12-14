@@ -62,5 +62,18 @@ function matchLabels(labels: string[], ggufs: string[]): Map<string, string> {
     const label = byLen.find((l) => matches(f, l));
     if (label && !out.has(label)) out.set(label, f);
   }
+  // Second pass, only for labels still without a file: names like "…-PTQ1_0" or
+  // "…-PQ2_0" carry the quant glued to a prefix letter (no separator). Hugging
+  // Face still shows the chip TQ1_0 / Q2_0 for them. Files already taken by
+  // another label are left alone, so "IQ2_S" never becomes "Q2_S".
+  const taken = new Set(out.values());
+  for (const l of byLen) {
+    if (out.has(l)) continue;
+    const g = sorted.find((f) => !taken.has(f) && stem(f).toLowerCase().endsWith(l.toLowerCase()));
+    if (g) {
+      out.set(l, g);
+      taken.add(g);
+    }
+  }
   return out;
 }
