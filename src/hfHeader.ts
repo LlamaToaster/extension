@@ -1,5 +1,5 @@
-// Reads a GGUF's header from Hugging Face with HTTP range requests, 2 MiB at a
-// time, and turns it into the facts the fit simulation needs -- the same
+// Reads a GGUF's header from Hugging Face with HTTP range requests (8 MiB, then 2 MiB
+// steps), and turns it into the facts the fit simulation needs -- the same
 // facts the LlamaToaster server stores per file (shared/gguf.ts), so the same
 // header gives the same answer here as in the web UI.
 //
@@ -12,6 +12,10 @@ import { buildTensorLayerBreakdown, parseGgufInfo, rowTablesReadLazily, type Ten
 import type { KvLayout, TensorLayerBreakdown } from "../shared/vramEstimate";
 
 export const CHUNK_BYTES = 2 * 1024 * 1024;
+// The first request is bigger: most current models (150k+ token vocabularies)
+// have a 6-11 MiB header, so one request covers them; a header that is longer
+// is finished in CHUNK_BYTES steps.
+const FIRST_CHUNK_BYTES = 8 * 1024 * 1024;
 // Same ceiling the worker uses (worker/src/headerFit.ts HEADER_MAX_BYTES).
 const HEADER_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -158,7 +162,7 @@ interface ShardHeader {
   fetched: number;
 }
 
-/** Range-reads one shard 2 MiB at a time until its header ends. */
+/** Range-reads one shard until its header ends: 8 MiB first, then 2 MiB steps. */
 async function fetchShardHeader(url: string, onBytes: (n: number) => void, signal?: AbortSignal): Promise<ShardHeader> {
   let held = new Uint8Array(0);
   let size = NaN;
@@ -171,7 +175,7 @@ async function fetchShardHeader(url: string, onBytes: (n: number) => void, signa
   let credentials: RequestCredentials = "omit";
   for (;;) {
     const start = held.length;
-    const end = start + CHUNK_BYTES - 1;
+    const end = start + (start === 0 ? FIRST_CHUNK_BYTES : CHUNK_BYTES) - 1;
     const get = () => fetch(url, { headers: { range: `bytes=${start}-${end}` }, credentials, signal });
     let res = await get();
     if ((res.status === 401 || res.status === 403) && credentials === "omit") {
