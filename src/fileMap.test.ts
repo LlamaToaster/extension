@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapChipFiles } from "./fileMap";
+import { mapChipFiles, mapChipsBySize } from "./fileMap";
 
 const f = (path: string, size = 1000) => ({ path, size });
 
@@ -21,6 +21,13 @@ describe("mapChipFiles", () => {
     expect(models.get("Q2_0")).toBe("m-Ternary-Bonsai-PQ2_0.gguf");
     expect(models.get("UD-IQ2_S")).toBe("m-UD-IQ2_S.gguf");
     expect(models.has("Q2_S")).toBe(false);
+  });
+
+  it("same-named chips are told apart by the size on the chip", () => {
+    const GB = 1e9;
+    const files = [f("m-UD-DW-IQ3_S.gguf", 12.3 * GB), f("m-GSQ-RCO-IQ3_S.gguf", 11.8 * GB), f("m-Swift-GSQ-RCO-IQ3_S.gguf", 12.1 * GB), f("m-UD-IQ3_S.gguf", 12 * GB), f("m-Q4_K-00001-of-00002.gguf", 5 * GB), f("m-Q4_K-00002-of-00002.gguf", 4 * GB)];
+    const chips = [{ label: "IQ3_S", gb: 12.1 }, { label: "IQ3_S", gb: 12.3 }, { label: "IQ3_S", gb: 11.8 }, { label: "UD-IQ3_S", gb: 12 }, { label: "Q4_K", gb: 9 }, { label: "IQ3_S", gb: 30 }, { label: "Q4_K", gb: null }];
+    expect(mapChipsBySize(chips, files)).toEqual(["m-Swift-GSQ-RCO-IQ3_S.gguf", "m-UD-DW-IQ3_S.gguf", "m-GSQ-RCO-IQ3_S.gguf", "m-UD-IQ3_S.gguf", "m-Q4_K-00001-of-00002.gguf", null, null]);
   });
 
   it("a repo of drafts only, which Hugging Face shows without a badge, gets our badge on every chip", () => {

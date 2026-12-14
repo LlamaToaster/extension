@@ -45,18 +45,64 @@ export function mapChipFiles(labels: string[], files: { path: string; size?: num
   return { models, drafts };
 }
 
+function matches(file: string, label: string): boolean {
+  const s = stem(file).toLowerCase();
+  const l = label.toLowerCase();
+  const folder = file.includes("/") ? file.split("/").slice(-2, -1)[0].toLowerCase() : "";
+  return s === l || s.endsWith(`-${l}`) || s.endsWith(`_${l}`) || s.endsWith(`.${l}`) || folder === l;
+}
+
+/** Real size of a model: all parts summed for a split one (shard 1 stands for it). */
+function modelBytes(path: string, files: { path: string; size?: number | null }[]): number | null {
+  const m = /^(.*)-00001-of-(\d{5})\.gguf$/i.exec(path);
+  if (!m) return files.find((f) => f.path === path)?.size ?? null;
+  const parts = files.filter((f) => f.path.startsWith(`${m[1]}-`) && f.path.endsWith(`-of-${m[2]}.gguf`));
+  return parts.some((f) => f.size == null) ? null : parts.reduce((n, f) => n + (f.size ?? 0), 0);
+}
+
+/** Several files can end in the same label (…-UD-DW-IQ3_S, …-GSQ-RCO-IQ3_S) and
+ * Hugging Face then shows several chips with that label, told apart only by
+ * size. Pairs each chip with the file whose size matches the chip's size
+ * (Hugging Face rounds to 3 digits, GB = 1e9). Chips without a size or a
+ * close-enough file are null: the caller keeps the name-based pick. */
+export function mapChipsBySize(chips: { label: string; gb: number | null }[], files: { path: string; size?: number | null }[]): (string | null)[] {
+  const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && !LATER_SHARD.test(f.path));
+  const tags = auxTags(ggufs.map((f) => ({ path: f.path, sizeBytes: f.size ?? 0, level: "" })));
+  const paths = ggufs.map((f) => f.path).filter((p) => !tags.has(p));
+  const labels = [...new Set(chips.map((c) => c.label))];
+  const byLen = [...labels].sort((a, b) => b.length - a.length);
+  // A file belongs to the longest label it ends with, else (quant glued to a letter) the longest it ends with plain.
+  const owner = (p: string) => byLen.find((l) => matches(p, l)) ?? byLen.find((l) => stem(p).toLowerCase().endsWith(l.toLowerCase()));
+  const result: (string | null)[] = chips.map(() => null);
+  for (const label of labels) {
+    const idx = chips.flatMap((c, i) => (c.label === label && c.gb != null ? [i] : []));
+    const cands = paths.filter((p) => owner(p) === label);
+    const pairs: { i: number; p: string; d: number }[] = [];
+    for (const i of idx) {
+      for (const p of cands) {
+        const b = modelBytes(p, files);
+        if (b == null) continue;
+        const d = Math.abs(b / 1e9 - chips[i].gb!);
+        if (d <= 0.06 + 0.01 * chips[i].gb!) pairs.push({ i, p, d });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    const used = new Set<string>();
+    for (const { i, p } of pairs) {
+      if (result[i] || used.has(p)) continue;
+      result[i] = p;
+      used.add(p);
+    }
+  }
+  return result;
+}
+
 /** Each chip label to one GGUF: the file whose name (or folder) ends with that
  * label. A file goes to the longest label it matches, so "flint-UD-Q4_K_M"
  * is UD-Q4_K_M's and never Q4_K_M's. Shard 1 stands for a split model. */
 function matchLabels(labels: string[], ggufs: string[]): Map<string, string> {
   const byLen = [...new Set(labels)].sort((a, b) => b.length - a.length);
   const out = new Map<string, string>();
-  const matches = (file: string, label: string) => {
-    const s = stem(file).toLowerCase();
-    const l = label.toLowerCase();
-    const folder = file.includes("/") ? file.split("/").slice(-2, -1)[0].toLowerCase() : "";
-    return s === l || s.endsWith(`-${l}`) || s.endsWith(`_${l}`) || s.endsWith(`.${l}`) || folder === l;
-  };
   const sorted = ggufs.toSorted((a, b) => a.length - b.length);
   for (const f of sorted) {
     const label = byLen.find((l) => matches(f, l));
