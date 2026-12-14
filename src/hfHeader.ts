@@ -10,6 +10,7 @@
 
 import { buildTensorLayerBreakdown, parseGgufInfo, rowTablesReadLazily, type TensorSize } from "../shared/gguf";
 import type { KvLayout, TensorLayerBreakdown } from "../shared/vramEstimate";
+import { rateLimitError } from "./rateLimit";
 
 export const CHUNK_BYTES = 2 * 1024 * 1024;
 // The first request is bigger: most current models (150k+ token vocabularies)
@@ -43,7 +44,7 @@ export interface ModelFacts {
 }
 
 export class HeaderError extends Error {
-  constructor(message: string, readonly reason: "gated" | "not_found" | "not_gguf" | "too_large" | "http" | "unsupported") {
+  constructor(message: string, readonly reason: "gated" | "not_found" | "not_gguf" | "too_large" | "http" | "unsupported" | "rate_limited") {
     super(message);
   }
 }
@@ -189,6 +190,7 @@ async function fetchShardHeader(url: string, onBytes: (n: number) => void, signa
     }
     if (res.status === 401 || res.status === 403) throw new HeaderError("Gated or private repo: accept its terms on Hugging Face while signed in", "gated");
     if (res.status === 404) throw new HeaderError("File not found", "not_found");
+    if (res.status === 429) throw new HeaderError(rateLimitError(res.headers), "rate_limited");
     if (res.status !== 206 && res.status !== 200) throw new HeaderError(`HTTP ${res.status}`, "http");
     if (res.status === 200) {
       // The server ignored the range and is sending the whole file: stop it.
