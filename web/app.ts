@@ -105,6 +105,8 @@ function gpuInfo(): GpuInfo {
     architecture: null,
     unified: looksUnified(name, null),
     noGpu: !forced && (name == null || (name === detectedGpu?.name && detectedGpu.noGpu)),
+    // WebGPU's buffer limit, as in the extension: larger tensors stay in RAM on AMD and Intel cards.
+    maxBufferMib: name === detectedGpu?.name ? detectedGpu?.maxBufferMib : null,
     detectedAt: Date.now(),
   };
 }
