@@ -138,6 +138,17 @@ describe("withTensorLimit", () => {
     expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).maxTensorMib).toBeUndefined();
     expect(withTensorLimit({ ...vram, kind: "unified" }, gpu("AMD Radeon Graphics", "amd", 2048)).maxTensorMib).toBeUndefined();
   });
+  it("NVIDIA (CUDA): pooled sparse attention's path from the card's generation", () => {
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null)).pooledAttention).toBe("kv_rows");
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce MX150", null, null)).pooledAttention).toBe("cuda_mask");
+    expect(withTensorLimit(vram, { ...gpu("NVIDIA GeForce 940MX", null, null), architecture: "pascal" }).pooledAttention).toBe("cuda_mask");
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce 940MX", null, null)).pooledAttention).toBeUndefined();
+    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).pooledAttention).toBeUndefined();
+  });
+  it("NVIDIA: the helper's name for the card wins over the browser's", () => {
+    const helper = { name: "NVIDIA GeForce MX150", vendor: "NVIDIA" } as Parameters<typeof withTensorLimit>[2];
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null), helper).pooledAttention).toBe("cuda_mask");
+  });
 });
 
 describe("memoryPicture: Metal flash-attention copy", () => {
