@@ -4,6 +4,7 @@
 // browser: the Hub API answers with CORS, Link header included.
 
 import { auxTags, type AuxTag } from "../shared/hfAuxFiles";
+import { extraQuant } from "../shared/quantName";
 
 export type HfSortField = "relevance" | "downloads" | "likes" | "newest" | "updated";
 export const HF_SORT_OPTIONS: { value: HfSortField; label: string }[] = [
@@ -94,7 +95,7 @@ const QUANT_PATTERN = /(?:^|[-_.])(UD[-_])?((?:IQ|Q|MXFP)[0-9]+(?:_[A-Z0-9]+)*|F
 
 export function extractQuant(filename: string): string | null {
   const m = filename.match(QUANT_PATTERN);
-  if (!m) return null;
+  if (!m) return extraQuant(filename);
   return (m[1] ? "UD-" : "") + m[2].toUpperCase();
 }
 
@@ -103,7 +104,7 @@ function quantBitRank(quant: string | null): number {
   const code = quant.replace(/^UD-/, "");
   if (/^F32$/i.test(code)) return 32;
   if (/^(F16|BF16)$/i.test(code)) return 16;
-  const m = code.match(/^(?:I?Q|MXFP)(\d+)/i);
+  const m = code.match(/^(?:I?Q|TQ|MXFP|NVFP)(\d+)/i);
   return m ? Number(m[1]) : Infinity;
 }
 
