@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRateLimitMessage, rateLimitError, rateLimitMessage, rateLimitWaitSeconds } from "./rateLimit";
+import { isRateLimitMessage, rateLimitError, rateLimitMessage, rateLimitWaitSeconds, waitSpan } from "./rateLimit";
 
 const h = (o: Record<string, string>) => new Headers(o);
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
@@ -20,6 +20,24 @@ describe("rateLimitWaitSeconds", () => {
   });
 });
 
+describe("waitSpan", () => {
+  it("rounds seconds up to the next 10", () => {
+    expect(waitSpan(0)).toBe("10 s");
+    expect(waitSpan(1)).toBe("10 s");
+    expect(waitSpan(10)).toBe("10 s");
+    expect(waitSpan(11)).toBe("20 s");
+    expect(waitSpan(35)).toBe("40 s");
+    expect(waitSpan(50)).toBe("50 s");
+  });
+  it("rounds up to whole minutes from a minute on", () => {
+    expect(waitSpan(51)).toBe("1 min");
+    expect(waitSpan(60)).toBe("1 min");
+    expect(waitSpan(61)).toBe("2 min");
+    expect(waitSpan(298)).toBe("5 min");
+    expect(waitSpan(300)).toBe("5 min");
+  });
+});
+
 describe("rateLimitMessage", () => {
   it("says to try later without a wait time", () => {
     expect(rateLimitMessage(null, NOW)).toBe("Hugging Face rate limit hit. Try again later.");
@@ -28,7 +46,7 @@ describe("rateLimitMessage", () => {
     expect(rateLimitMessage(298, NOW)).toMatch(/^Hugging Face rate limit hit\. Try again in about 5 min \(after .+\)\.$/);
   });
   it("gives seconds under a minute", () => {
-    expect(rateLimitMessage(40, NOW)).toMatch(/in about 40 s /);
+    expect(rateLimitMessage(33, NOW)).toMatch(/in about 40 s /);
   });
   it("is recognised as a rate-limit message", () => {
     expect(isRateLimitMessage(rateLimitError(h({ ratelimit: '"api";r=0;t=10' }), NOW))).toBe(true);
