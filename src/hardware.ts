@@ -1,7 +1,7 @@
 import type { HelperGpu } from "./helper";
 import { isFastUnified } from "../shared/fitGrade";
 import { estimateMetalWorkingSetMib, macosMajor } from "../shared/metalBudget";
-import { cudaPooledAttention, type PooledAttention } from "../shared/pooledAttention";
+import { pooledAttentionFor, type PooledAttention } from "../shared/pooledAttention";
 // What a browser can learn about the machine's memory.
 //
 // RAM: chrome.system.memory gives the real total and available figures.
@@ -216,8 +216,9 @@ export interface MemoryPicture {
   /** Metal (Apple): every flash-attention node reserves an F16 copy of K and V
    * in the compute buffer. */
   faKvF16?: boolean;
-  /** CUDA, assumed on NVIDIA cards: how pooled sparse attention reads K/V
-   * (row lists from Turing on, the mask before; shared/pooledAttention.ts). */
+  /** How pooled sparse attention reads K/V: llama.cpp's own answer from the
+   * worker, through the helper (shared/pooledAttention.ts). Not set without
+   * one: the default mask path, which counts the most. */
   pooledAttention?: PooledAttention;
 }
 
@@ -262,31 +263,29 @@ function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, h
       const total = apple ? Math.min(pool, helper.gpuLimitMib ?? estimateMetalWorkingSetMib(pool, macosMajor(helper.macosVersion))) : pool;
       const used = helper.sharedUsedMib ?? 0;
       const free = Math.max(0, Math.min(total, pool - used, ramAvail ?? Infinity));
-      return { kind: "unified", deviceTotalMib: total, deviceFreeMib: free, ...base, fastUnified: apple || isFastUnified([helper.name]) };
+      return { kind: "unified", deviceTotalMib: total, deviceFreeMib: free, ...base, fastUnified: apple || isFastUnified([helper.name]), ...pooledFrom(helper) };
     }
     // The worker's measured total is the first source: nothing else overrides it.
     const total = helper.dedicatedTotalMib;
     const used = helper.dedicatedUsedMib ?? 0;
-    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base }, gpu, helper);
+    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base, ...pooledFrom(helper) }, gpu);
   }
   return withTensorLimit(estimatedPicture(gpu, ram, s, saved), gpu);
 }
 
+/** The worker's answer on K/V row-list attention, when the helper passes one. */
+function pooledFrom(helper: HelperGpu): { pooledAttention?: PooledAttention } {
+  const path = pooledAttentionFor(helper.kvRows?.backend, helper.kvRows?.kvRows);
+  return path ? { pooledAttention: path } : {};
+}
+
 /** NVIDIA cards most likely run CUDA and Apple runs Metal; other dedicated
- * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's.
- * On CUDA the card's generation decides how pooled sparse attention reads K/V:
- * the helper's name for the card when it reads an NVIDIA one, else the browser's
- * name and WebGPU architecture. */
-export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null, helper: HelperGpu | null = null): MemoryPicture {
+ * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's. */
+export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): MemoryPicture {
   const limit = gpu?.maxBufferMib;
   if (mem.kind !== "vram" || !gpu) return mem;
   const id = `${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`;
-  if (/apple/i.test(id)) return mem;
-  if (/nvidia|geforce|quadro|rtx|tesla/i.test(id)) {
-    const nvidiaHelper = helper && /nvidia/i.test(`${helper.vendor} ${helper.name}`) ? helper : null;
-    const path = cudaPooledAttention(nvidiaHelper ? { name: nvidiaHelper.name } : { name: gpu.name, architecture: gpu.architecture });
-    return path ? { ...mem, pooledAttention: path } : mem;
-  }
+  if (/apple/i.test(id) || /nvidia|geforce|quadro|rtx|tesla/i.test(id)) return mem;
   return { ...mem, noScaledOnGpu: true, ...(limit ? { maxTensorMib: limit } : {}) };
 }
 
