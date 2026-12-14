@@ -305,16 +305,21 @@ interface FitView {
   noFit?: boolean;
 }
 
+/** The "not checked yet" mark in this theme's colours: a faint outline, a stronger question mark. */
+function uncheckedMark(): string {
+  return readTheme() === "dark" ? uncheckedSvg(14, "#ab9f8d", "#d2c8b9") : uncheckedSvg(14, "#8a7d6a", "#6b5f50");
+}
+
 function chipFit(repo: string, chip: HfQuantChip): FitView {
   const f = chipFits.get(fitKey(repo, chip.file));
-  if (!f) return { mark: uncheckedSvg(14), headline: "Reading the header…", lines: [] };
-  if (f.error || !f.facts) return { mark: uncheckedSvg(14), headline: f.error ?? "Unreadable header", lines: [] };
+  if (!f) return { mark: uncheckedMark(), headline: "Reading the header…", lines: [] };
+  if (f.error || !f.facts) return { mark: uncheckedMark(), headline: f.error ?? "Unreadable header", lines: [] };
   const mem = machine();
-  if (mem.vramUnknown) return { mark: uncheckedSvg(14), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
+  if (mem.vramUnknown) return { mark: uncheckedMark(), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
   const s = settings();
   const a = evaluateFit(f.facts, mem, s, deviceBudget(mem, s, null));
   return {
-    mark: a.grade != null ? gradeSvg(a.scale, a.grade, { px: 14, dark: readTheme() === "dark" }) : uncheckedSvg(14),
+    mark: a.grade != null ? gradeSvg(a.scale, a.grade, { px: 14, dark: readTheme() === "dark" }) : uncheckedMark(),
     headline: a.headline,
     lines: a.details,
     facts: f.facts,
