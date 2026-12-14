@@ -21,12 +21,17 @@ export function rateLimitWaitSeconds(headers: HeaderSource, now = Date.now()): n
   return t ? Number(t[1]) : null;
 }
 
+/** How long to wait, rounded up: whole minutes from a minute on, steps of 10 s below it. */
+export function waitSpan(waitSeconds: number): string {
+  const tens = Math.max(10, Math.ceil(waitSeconds / 10) * 10);
+  return tens < 60 ? `${tens} s` : `${Math.ceil(waitSeconds / 60)} min`;
+}
+
 /** "Hugging Face rate limit hit. Try again in about 5 min (after 14:32)." or "... Try again later." */
 export function rateLimitMessage(waitSeconds: number | null, now = Date.now()): string {
   if (waitSeconds == null) return `${PREFIX}. Try again later.`;
   const after = new Date(now + waitSeconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const span = waitSeconds < 60 ? `${Math.max(1, waitSeconds)} s` : `${Math.ceil(waitSeconds / 60)} min`;
-  return `${PREFIX}. Try again in about ${span} (after ${after}).`;
+  return `${PREFIX}. Try again in about ${waitSpan(waitSeconds)} (after ${after}).`;
 }
 
 /** The message for a 429 reply. */
