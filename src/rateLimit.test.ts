@@ -22,12 +22,12 @@ describe("rateLimitWaitSeconds", () => {
 
 describe("waitSpan", () => {
   it("rounds seconds up to the next 10", () => {
-    expect(waitSpan(0)).toBe("10 s");
-    expect(waitSpan(1)).toBe("10 s");
-    expect(waitSpan(10)).toBe("10 s");
-    expect(waitSpan(11)).toBe("20 s");
-    expect(waitSpan(35)).toBe("40 s");
-    expect(waitSpan(50)).toBe("50 s");
+    expect(waitSpan(0)).toBe("10 sec");
+    expect(waitSpan(1)).toBe("10 sec");
+    expect(waitSpan(10)).toBe("10 sec");
+    expect(waitSpan(11)).toBe("20 sec");
+    expect(waitSpan(35)).toBe("40 sec");
+    expect(waitSpan(50)).toBe("50 sec");
   });
   it("rounds up to whole minutes from a minute on", () => {
     expect(waitSpan(51)).toBe("1 min");
@@ -40,13 +40,13 @@ describe("waitSpan", () => {
 
 describe("rateLimitMessage", () => {
   it("says to try later without a wait time", () => {
-    expect(rateLimitMessage(null, NOW)).toBe("Hugging Face rate limit hit. Try again later.");
+    expect(rateLimitMessage(null)).toBe("Hugging Face rate limit hit. Try again later.");
   });
-  it("gives minutes, rounded up, and the clock time", () => {
-    expect(rateLimitMessage(298, NOW)).toMatch(/^Hugging Face rate limit hit\. Try again in about 5 min \(after .+\)\.$/);
+  it("gives minutes, rounded up", () => {
+    expect(rateLimitMessage(298)).toBe("Hugging Face rate limit hit. Try again in about 5 min.");
   });
   it("gives seconds under a minute", () => {
-    expect(rateLimitMessage(33, NOW)).toMatch(/in about 40 s /);
+    expect(rateLimitMessage(33)).toBe("Hugging Face rate limit hit. Try again in about 40 sec.");
   });
   it("is recognised as a rate-limit message", () => {
     expect(isRateLimitMessage(rateLimitError(h({ ratelimit: '"api";r=0;t=10' }), NOW))).toBe(true);
