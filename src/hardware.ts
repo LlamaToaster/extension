@@ -1,6 +1,7 @@
 import type { HelperGpu } from "./helper";
 import { isFastUnified } from "../shared/fitGrade";
 import { estimateMetalWorkingSetMib, macosMajor } from "../shared/metalBudget";
+import { cudaPooledAttention, type PooledAttention } from "../shared/pooledAttention";
 // What a browser can learn about the machine's memory.
 //
 // RAM: chrome.system.memory gives the real total and available figures.
@@ -215,6 +216,9 @@ export interface MemoryPicture {
   /** Metal (Apple): every flash-attention node reserves an F16 copy of K and V
    * in the compute buffer. */
   faKvF16?: boolean;
+  /** CUDA, assumed on NVIDIA cards: how pooled sparse attention reads K/V
+   * (row lists from Turing on, the mask before; shared/pooledAttention.ts). */
+  pooledAttention?: PooledAttention;
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
@@ -263,18 +267,26 @@ function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, h
     // The worker's measured total is the first source: nothing else overrides it.
     const total = helper.dedicatedTotalMib;
     const used = helper.dedicatedUsedMib ?? 0;
-    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base }, gpu);
+    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base }, gpu, helper);
   }
   return withTensorLimit(estimatedPicture(gpu, ram, s, saved), gpu);
 }
 
 /** NVIDIA cards most likely run CUDA and Apple runs Metal; other dedicated
- * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's. */
-export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): MemoryPicture {
+ * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's.
+ * On CUDA the card's generation decides how pooled sparse attention reads K/V:
+ * the helper's name for the card when it reads an NVIDIA one, else the browser's
+ * name and WebGPU architecture. */
+export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null, helper: HelperGpu | null = null): MemoryPicture {
   const limit = gpu?.maxBufferMib;
   if (mem.kind !== "vram" || !gpu) return mem;
   const id = `${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`;
-  if (/nvidia|geforce|quadro|rtx|tesla|apple/i.test(id)) return mem;
+  if (/apple/i.test(id)) return mem;
+  if (/nvidia|geforce|quadro|rtx|tesla/i.test(id)) {
+    const nvidiaHelper = helper && /nvidia/i.test(`${helper.vendor} ${helper.name}`) ? helper : null;
+    const path = cudaPooledAttention(nvidiaHelper ? { name: nvidiaHelper.name } : { name: gpu.name, architecture: gpu.architecture });
+    return path ? { ...mem, pooledAttention: path } : mem;
+  }
   return { ...mem, noScaledOnGpu: true, ...(limit ? { maxTensorMib: limit } : {}) };
 }
 
