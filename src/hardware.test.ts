@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps, withTensorLimit } from "./hardware";
 import { DEFAULT_SETTINGS, type GpuInfo } from "./settings";
+import type { HelperGpu } from "./helper";
 
 describe("cleanRendererName", () => {
   it("names the Apple chip from ANGLE's Metal renderer string (Mac)", () => {
@@ -138,16 +139,25 @@ describe("withTensorLimit", () => {
     expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).maxTensorMib).toBeUndefined();
     expect(withTensorLimit({ ...vram, kind: "unified" }, gpu("AMD Radeon Graphics", "amd", 2048)).maxTensorMib).toBeUndefined();
   });
-  it("NVIDIA (CUDA): pooled sparse attention's path from the card's generation", () => {
-    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null)).pooledAttention).toBe("kv_rows");
-    expect(withTensorLimit(vram, gpu("NVIDIA GeForce MX150", null, null)).pooledAttention).toBe("cuda_mask");
-    expect(withTensorLimit(vram, { ...gpu("NVIDIA GeForce 940MX", null, null), architecture: "pascal" }).pooledAttention).toBe("cuda_mask");
-    expect(withTensorLimit(vram, gpu("NVIDIA GeForce 940MX", null, null)).pooledAttention).toBeUndefined();
-    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).pooledAttention).toBeUndefined();
+  it("does not guess pooled sparse attention's path from the card", () => {
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null)).pooledAttention).toBeUndefined();
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce MX150", null, null)).pooledAttention).toBeUndefined();
   });
-  it("NVIDIA: the helper's name for the card wins over the browser's", () => {
-    const helper = { name: "NVIDIA GeForce MX150", vendor: "NVIDIA" } as Parameters<typeof withTensorLimit>[2];
-    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null), helper).pooledAttention).toBe("cuda_mask");
+});
+
+describe("memoryPicture: pooled sparse attention from the worker", () => {
+  const ram = { totalMib: 32768, availableMib: 20000 };
+  const card: GpuInfo = { name: "NVIDIA GeForce RTX 3080", vendor: "nvidia", architecture: "ampere", unified: false, noGpu: false, vramMib: 10240, detectedAt: 0 };
+  const helper = (kvRows: HelperGpu["kvRows"]) =>
+    ({ name: "NVIDIA GeForce RTX 3080", vendor: "NVIDIA", integrated: false, dedicatedTotalMib: 10240, dedicatedUsedMib: 500, sharedTotalMib: null, sharedUsedMib: null, kvRows }) as HelperGpu;
+  it("follows llama.cpp's answer through the helper", () => {
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "cuda", kvRows: true })).pooledAttention).toBe("kv_rows");
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "cuda", kvRows: false })).pooledAttention).toBe("cuda_mask");
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "vulkan", kvRows: false })).pooledAttention).toBeUndefined();
+  });
+  it("keeps the default without the worker's answer", () => {
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper(null)).pooledAttention).toBeUndefined();
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS).pooledAttention).toBeUndefined();
   });
 });
 
