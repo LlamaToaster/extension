@@ -632,9 +632,10 @@ async function calculate(cacheOnly = false) {
     p.inUseAtStartMib = deviceInUseMib(atStart);
     p.ramInUseAtStartMib = ramInUseMib(atStart);
     if (queue.length) await mapChips(p);
-    // Two headers at a time: quick, and gentle on Hugging Face. A file's
-    // header never changes for a revision, so it is read only once.
-    const workers = Array.from({ length: 2 }, async () => {
+    // Four headers at a time: a header read is limited by the download speed of
+    // one stream, so more streams finish a big repo sooner (6 and 8 were barely
+    // faster). A file's header never changes for a revision, so it is read once.
+    const workers = Array.from({ length: 4 }, async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         if (page !== p) return;
         await runChip(p, c, false, cacheOnly);
