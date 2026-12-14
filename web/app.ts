@@ -21,6 +21,7 @@ import type { HfHardwareItem } from "../src/hfProfile";
 
 import { oauthHandleRedirectIfPresent, oauthLoginUrl } from "@huggingface/hub";
 import { applyTheme, readTheme, saveTheme, type Theme } from "../src/theme";
+import { rateLimitError } from "../src/rateLimit";
 
 type MemType = "auto" | "vram" | "unified" | "cpu";
 
@@ -718,6 +719,7 @@ async function loadHf(user: string, apply: boolean) {
   try {
     const res = await fetch(`https://huggingface.co/api/users/${encodeURIComponent(name)}/overview`, { credentials: "omit" });
     if (res.status === 404) throw new Error("No such Hugging Face user.");
+    if (res.status === 429) throw new Error(rateLimitError(res.headers));
     if (!res.ok) throw new Error(`Hugging Face API: HTTP ${res.status}`);
     const body = (await res.json()) as { hardwareItems?: unknown };
     hfItems = (Array.isArray(body.hardwareItems) ? (body.hardwareItems as HfHardwareItem[]) : []).filter((i) => Array.isArray(i?.sku));
