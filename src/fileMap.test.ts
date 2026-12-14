@@ -14,6 +14,15 @@ describe("mapChipFiles", () => {
     expect(drafts.size).toBe(0);
   });
 
+  it("a quant glued to a prefix letter (PTQ1_0, PQ2_0) still maps, without stealing other labels' files", () => {
+    const files = [f("m-Ternary-Bonsai-PTQ1_0.gguf"), f("m-Ternary-Bonsai-PQ2_0.gguf"), f("m-UD-IQ2_S.gguf"), f("m-Q2_K.gguf")];
+    const { models } = mapChipFiles(["TQ1_0", "Q2_0", "UD-IQ2_S", "Q2_K", "Q2_S"], files);
+    expect(models.get("TQ1_0")).toBe("m-Ternary-Bonsai-PTQ1_0.gguf");
+    expect(models.get("Q2_0")).toBe("m-Ternary-Bonsai-PQ2_0.gguf");
+    expect(models.get("UD-IQ2_S")).toBe("m-UD-IQ2_S.gguf");
+    expect(models.has("Q2_S")).toBe(false);
+  });
+
   it("a repo of drafts only, which Hugging Face shows without a badge, gets our badge on every chip", () => {
     const { models, drafts } = mapChipFiles(["Q4_0", "Q8_0"], [f("dspark-MiniCPM-Q4_0.gguf"), f("dspark-MiniCPM-Q8_0.gguf"), f("README.md")]);
     expect(models.size).toBe(0);
