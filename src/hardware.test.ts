@@ -23,6 +23,9 @@ describe("looksUnified", () => {
     expect(looksUnified("Intel(R) Arc(TM) 140V GPU", null)).toBe(true);
     expect(looksUnified("AMD Radeon(TM) Graphics", null)).toBe(true);
     expect(looksUnified("AMD Radeon 780M Graphics", null)).toBe(true);
+    expect(looksUnified("AMD Radeon 8060S Graphics", null)).toBe(true); // Strix Halo
+    expect(looksUnified("AMD Radeon 8050S Graphics", null)).toBe(true);
+    expect(looksUnified("NVIDIA GB10", "NVIDIA")).toBe(true); // DGX Spark
   });
   it("does not treat discrete cards as unified, even where the iGPU patterns would match them", () => {
     expect(looksUnified("NVIDIA GeForce MX150", "NVIDIA")).toBe(false);
