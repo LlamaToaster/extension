@@ -291,7 +291,11 @@ function installBar(p: PageState) {
   bar.head = where.head;
   if (where.head) {
     where.head.classList.add("lt-hw-head");
-    if (bar.root.parentElement !== where.head) where.head.prepend(bar.root);
+    // Last, not first: Hugging Face's Svelte heading claims its nodes by position, so a bar
+    // put first was taken for its own heading row and our button got its icon's class
+    // ("text-gray-500" in place of "lt-toaster"), which stopped the dial's animation.
+    // Its own nodes are hidden (content.css), so the bar still shows alone.
+    if (bar.root.parentElement !== where.head || bar.root !== where.head.lastElementChild) where.head.append(bar.root);
   } else if (bar.root.parentElement !== where.box) where.box.prepend(bar.root);
   // The model line and slider go right under the heading row.
   const anchor = where.head ?? bar.root;
@@ -528,6 +532,8 @@ function setSpinning(on: boolean, fire = false) {
   if (!bar) return;
   const gen = ++bar.spinGen;
   const btn = bar.button;
+  // The animation hangs on this class: put it back if a page re-render took it away.
+  btn.classList.add("lt-toaster");
   if (on) {
     btn.classList.remove("lt-fire", "lt-fire-turn");
     btn.classList.add("lt-spin");
