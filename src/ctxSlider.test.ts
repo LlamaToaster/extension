@@ -23,4 +23,17 @@ describe("extension context slider", () => {
       prev = c;
     }
   });
+
+  it("skips no value next to an anchor's magnetic zone", () => {
+    const seen = new Set<number>();
+    for (let p = 0; p <= CTX_SLIDER_MAX; p++) seen.add(ctxFromSlider(p));
+    for (const c of [122880, 139264, 245760, 253952]) expect(seen.has(c)).toBe(true); // 120k, 136k, 240k, 248k
+  });
+
+  it("puts every value it shows back where it shows it", () => {
+    for (let p = 0; p <= CTX_SLIDER_MAX; p++) {
+      const c = ctxFromSlider(p);
+      expect(ctxFromSlider(sliderFromCtx(c))).toBe(c);
+    }
+  });
 });
