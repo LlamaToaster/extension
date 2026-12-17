@@ -527,6 +527,9 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
     // multiple after tensor_info. Spec default is 32 when the key is absent.
     let alignment = 32;
     const blockCounts = new Map<string, number>();
+    // config.json's key names (num_hidden_layers) instead of llama.cpp's
+    // (block_count): a GGUF written for another engine, e.g. ds4's DeepSeek-4.1.
+    let foreignKeys = false;
     const mtpLayerCounts = new Map<string, number>();
     // KV-cache geometry + maximum context -- captured exactly like the maps
     // above (architecture-prefixed keys resolved after the walk), so a
@@ -582,6 +585,7 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
     for (let i = 0; i < kvCount; i++) {
       const key = await reader.string();
       const valueType = await reader.u32();
+      if (key.endsWith(".num_hidden_layers")) foreignKeys = true;
       if (key === "general.architecture" && valueType === GGUF_TYPE.STRING) {
         architecture = await reader.string();
       } else if (key === "general.file_type" && valueType !== GGUF_TYPE.ARRAY && valueType !== GGUF_TYPE.STRING) {
@@ -852,7 +856,11 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
       tensor_sizes,
       architecture,
       debugReason:
-        n_layer === null ? `architecture "${architecture}" found but no ${architecture}.block_count key` : undefined,
+        n_layer === null
+          ? foreignKeys
+            ? `a GGUF written for another engine: ${architecture}.num_hidden_layers instead of ${architecture}.block_count`
+            : `architecture "${architecture}" found but no ${architecture}.block_count key`
+          : undefined,
     };
   } catch (err) {
     return emptyGgufInfo(`parse threw: ${err instanceof Error ? err.message : String(err)}`);

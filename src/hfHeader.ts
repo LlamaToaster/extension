@@ -42,6 +42,23 @@ export interface ModelFacts {
   layout: KvLayout;
 }
 
+/** What a chip says for a file this extension cannot size: an architecture
+ * llama.cpp does not know, or a GGUF written for another engine (DeepSeek-4.1
+ * files for ds4, with config.json key names instead of llama.cpp's). */
+export const UNSUPPORTED = "Not supported by LlamaToaster/llama.cpp";
+
+/** The text to show for a failed read: UNSUPPORTED for every "cannot size"
+ * error (its own message, the exact cause, goes to the console), the message
+ * otherwise. */
+export function shownError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (err instanceof HeaderError && err.reason === "unsupported") {
+    console.info(`LlamaToaster: ${message}`);
+    return UNSUPPORTED;
+  }
+  return message;
+}
+
 export class HeaderError extends Error {
   constructor(message: string, readonly reason: "gated" | "not_found" | "not_gguf" | "too_large" | "http" | "unsupported") {
     super(message);
