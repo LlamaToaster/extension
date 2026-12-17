@@ -27,6 +27,16 @@ export interface HelperGpu {
   llamaSharedMib?: number;
   /** The apps holding the most dedicated VRAM on this GPU (only when asked for apps; null where the driver names no processes). */
   apps?: HelperApp[] | null;
+  /** The machine's llama.cpp answer on K/V row-list attention, the same on every GPU (HelperReading.kvRows). */
+  kvRows?: HelperKvRows | null;
+}
+
+/** The worker's probe of its active llama.cpp build (the app's worker/src/kvRows.ts):
+ * whether pooled sparse attention reads K/V through row lists on this machine. */
+export interface HelperKvRows {
+  build: string;
+  backend: string;
+  kvRows: boolean;
 }
 
 /** One app (all its processes together) and the memory it holds. */
@@ -56,6 +66,8 @@ export interface HelperReading {
   llamaRamMib: number;
   /** The apps holding the most RAM (only when asked for apps and the helper is new enough). */
   topRam: HelperApp[] | null;
+  /** Null without a worker answer (no worker, not probed yet, an older helper). */
+  kvRows: HelperKvRows | null;
   readAt: number;
 }
 
@@ -90,10 +102,17 @@ function failure(msg: string, missing = /not found|forbidden|not allowed/i.test(
   return { ok: false, missing, error: msg };
 }
 
-function toResult(resp: { ok?: boolean; error?: string; os?: string; gpus?: HelperGpu[]; ram?: HelperRam | null; llamaRamMib?: number; topRam?: HelperApp[] | null } | undefined): HelperResult {
+function toKvRows(v: unknown): HelperKvRows | null {
+  const r = v as Partial<HelperKvRows> | null | undefined;
+  return r && typeof r.kvRows === "boolean" ? { build: String(r.build ?? ""), backend: String(r.backend ?? ""), kvRows: r.kvRows } : null;
+}
+
+export function toResult(resp: { ok?: boolean; error?: string; os?: string; gpus?: HelperGpu[]; ram?: HelperRam | null; llamaRamMib?: number; topRam?: HelperApp[] | null; kvRows?: unknown } | undefined): HelperResult {
   if (!resp) return failure("no reply");
   if (!resp.ok) return { ok: false, missing: false, error: String(resp.error ?? "helper error") };
-  return { ok: true, reading: { os: resp.os ?? "", gpus: resp.gpus ?? [], ram: resp.ram ?? null, llamaRamMib: resp.llamaRamMib ?? 0, topRam: Array.isArray(resp.topRam) ? resp.topRam : null, readAt: Date.now() } };
+  const kvRows = toKvRows(resp.kvRows);
+  const gpus = (resp.gpus ?? []).map((g) => ({ ...g, kvRows }));
+  return { ok: true, reading: { os: resp.os ?? "", gpus, ram: resp.ram ?? null, llamaRamMib: resp.llamaRamMib ?? 0, topRam: Array.isArray(resp.topRam) ? resp.topRam : null, kvRows, readAt: Date.now() } };
 }
 
 function settle(a: Asking, r: HelperResult) {

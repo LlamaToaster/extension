@@ -58,8 +58,8 @@ describe("MTP head and engram", () => {
   it("lists the MTP head as not loaded and the engram's file size and resident part", () => {
     const t = evaluateFit(withExtras, vram(8), { ...settings, ctx: 16384 }).table!;
     expect(t.notes).toEqual([
-      ["MTP head", "0.4 GB · not loaded (only with MTP drafting on)"],
-      ["Engram", "10.7 GB on SSD · read by row, ~0.4 GB OS file cache at this context"],
+      ["MTP head", "0.4 GiB · not loaded (only with MTP drafting on)"],
+      ["Engram", "10.7 GiB on SSD · read by row, ~0.4 GiB OS file cache at this context"],
     ]);
     const engram = t.memory.find((r) => r.label === "Engram")!;
     expect(engram.cells[0]).toBeNull();
@@ -68,13 +68,13 @@ describe("MTP head and engram", () => {
     expect(engram.cells[3]).toBe(10_987);
     expect(t.used.cells[3]).toBe(10_987);
     expectColumnsAddUp(t);
-    expect(tableLines(t)).toContain("Engram: 10.7 GB on SSD · read by row, ~0.4 GB OS file cache at this context");
+    expect(tableLines(t)).toContain("Engram: 10.7 GiB on SSD · read by row, ~0.4 GiB OS file cache at this context");
   });
 
   it("says a table read whole is loaded into RAM whole, and names Gemma's per-layer embeddings", () => {
     const gemma: ModelFacts = { ...facts, architecture: "gemma3n", breakdown: { ...facts.breakdown, row_tables: 2048 * MB } };
     const t = evaluateFit(gemma, vram(8), { ...settings, ctx: 16384 }).table!;
-    expect(t.notes).toEqual([["Per-layer embd", "2.0 GB · loaded into RAM whole"]]);
+    expect(t.notes).toEqual([["Per-layer embd", "2.0 GiB · loaded into RAM whole"]]);
     expect(t.memory.find((r) => r.label === "Per-layer embd")!.cells[1]).toBe(2048);
     expectColumnsAddUp(t);
   });
@@ -141,6 +141,6 @@ describe("the details table", () => {
   it("gives the web page the same figures as plain lines", () => {
     const lines = tableLines(evaluateFit(facts, vram(8), settings).table);
     expect(lines[0]).toBe("Model: 48 layers + output · no MTP head");
-    expect(lines.at(-1)).toBe("Limit (VRAM / RAM): 8.0 / 32.0 GB");
+    expect(lines.at(-1)).toBe("Limit (VRAM / RAM): 8.0 / 32.0 GiB");
   });
 });

@@ -34,6 +34,11 @@
 //               block).
 // Measured spread: within ~100 MiB on most placements; the attention stage of
 // some MoE graphs (Qwen3.6-35B, Gemma-4 26B) runs ~250 MiB above it at 256k.
+//
+// Weight scales: on Vulkan, matmul weights stored with a weight scale (NVFP4) stay
+// in RAM whatever the placement (TensorLayerBreakdown.scaled_moe). Without
+// that, Inkling-2-Mini at 64k on an 8 GB RX 6600 XT was planned at 6189 MiB
+// on the card and loaded at 4287 (2005 MiB of its experts never got there).
 
 import type { KvLayout, TensorLayerBreakdown } from "./vramEstimate.js";
 import { hasTiedOutput } from "./vramEstimate.js";
@@ -50,6 +55,10 @@ const ATTENTION_SCRATCH_MIB = 240;
 // classifier): no mask growth and no full-vocabulary logits -- 36-82 MiB
 // measured across contexts on LFM2-600M, EmbeddingGemma-2, Clef-0.8B.
 const NO_CACHE_COMPUTE_MIB = 64;
+// LFM3's non-causal decision graph keeps no cache but scores the whole ubatch
+// over the vocabulary: ubatch x vocab f32 logits plus the layer scratch
+// (kairos-phronesis-2.0-mini: 250 + 17 = 267 MiB at any context).
+const NO_CACHE_LOGITS_SCRATCH_MIB = 17;
 // CPU-cache stage scratch, MiB.
 const CPU_CACHE_SCRATCH_MIB = 64;
 // Hybrid MoE graphs (recurrent + attention layers: Qwen3.5/3.6 MoE, Qwen4)
@@ -59,7 +68,23 @@ const CPU_CACHE_SCRATCH_MIB = 64;
 // count for 755 (1 KiB for every MoE: 734) and on the CPU expert blocks for
 // 92 of 97 (62).
 const MOE_CPU_CACHE_EXTRA_BYTES = 1024;
+// Pooled sparse attention (QSA), mask path: bytes per (block, token) of block
+// scoring, measured on Vulkan / ROCm b12977; CUDA without K/V row lists
+// (pooledAttention "cuda_mask") measures 16.
 const INDEXER_BYTES_PER_PAIR = 20;
+const CUDA_MASK_INDEXER_BYTES_PER_PAIR = 16;
+// QSA row-list path (pooledAttention "kv_rows"): per pool entry, the f32 score
+// and the f16 pool mask it scans per ubatch token, plus 512 B of indexer keys;
+// then the selection row lists (kq_mask_qsa, 18 MiB each at the traced
+// shape), their compaction and the graph scratch.
+const KV_ROWS_BYTES_PER_ENTRY = 6;
+const KV_ROWS_KEY_BYTES = 512;
+const KV_ROWS_BASE_MIB = 94;
+// Metal flash-attention stage beside the mask and the F16 K/V copy, MiB
+// (workgroup temp, output, Q). 321-Code-AI (qwen3, 8 KV heads x 128) on
+// Metal b12977: 382 / 542 / 702 / 1022 / 1342 MiB at 64k / 96k / 128k /
+// 192k / 256k = mask + 4 KiB per token + 62.
+const FA_KV_F16_SCRATCH_MIB = 62;
 // Experts-stage scratch beside the copied expert tensor and the mask, MiB.
 const EXPERT_COPY_SCRATCH_MIB = 120;
 // Host compute buffer beside the mask-sized term, MiB.
@@ -92,6 +117,30 @@ export interface FitSimInput {
    * blocks (TensorLayerBreakdown.mtp), which sit last, beside the output
    * layer. Off (default): they are never loaded. */
   mtp?: boolean;
+  /** The device's largest buffer, MiB: weight tensors above it stay in RAM
+   * (TensorLayerBreakdown.large_tensors). Vulkan only -- maxBufferSize, 2048
+   * on AMD's Windows driver; absent for CUDA / ROCm / Metal. */
+  maxTensorMib?: number;
+  /** CUDA / ROCm: no kernels for the ternary types (TQ1_0, TQ2_0), so those
+   * weights (TensorLayerBreakdown.ternary_tensors) stay in RAM. */
+  noTernaryOnGpu?: boolean;
+  /** Vulkan: matmul weights stored with a weight scale (NVFP4) stay in RAM
+   * wherever the placement puts them (TensorLayerBreakdown.scaled_moe). */
+  noScaledOnGpu?: boolean;
+  /** Metal: every FLASH_ATTN_EXT node reserves an F16 copy of its layer's K
+   * and V beside its output, whatever the cache type
+   * (ggml_backend_metal_buffer_type_get_alloc_size ->
+   * ggml_metal_op_flash_attn_ext_extra_kv_f16, "always reserve"). */
+  faKvF16?: boolean;
+  /** How llama.cpp builds pooled sparse attention (QSA, layout.indexer_pool)
+   * on this device.
+   * "kv_rows": llama.cpp b13156+ (ggml-org/llama.cpp#33007) where the backend
+   * runs flash attention over the selection's K/V row lists (CUDA on NVIDIA
+   * Turing or newer) -- the worker asks llama.cpp (shared/pooledAttention.ts). "cuda_mask": CUDA without them (Pascal and older)
+   * -- the selection mask, cheaper scoring than on AMD, and the selected cells
+   * gathered on the CPU, so a CPU layer's cache is not copied in. Absent: the
+   * mask path as measured on Vulkan / ROCm. */
+  pooledAttention?: "kv_rows" | "cuda_mask";
 }
 
 export interface FitSimPoint {
@@ -121,6 +170,10 @@ export interface FitSimPoint {
    * dev_used_mib / host_used_mib then). Absent when the model has none. */
   mtp_mib?: number;
   mtp_loaded?: boolean;
+  /** Weights the placement puts on the GPU that the backend keeps in RAM
+   * anyway (FitSimInput.noScaledOnGpu); counted in host_used_mib, not dev_used_mib.
+   * Absent when there are none. */
+  kept_in_ram_mib?: number;
 }
 
 /** How much of the boundary block (the frontmost of the `movedBlocks`) goes
@@ -190,15 +243,43 @@ type SimModel = {
   finish: (p: Placement) => FitSimPoint;
 };
 
+// Weight tensors larger than the device's largest buffer never reach it:
+// llama.cpp's supports_op check fails (ggml-vulkan: tensor_size_supported vs
+// maxBufferSize) and the weight goes to CPU / CPU_REPACK. They leave the
+// block's device weights (and so the search) but stay in the RAM total.
+// Amazon-Ergo 313 GB on an RX 6600 XT (Vulkan, 2 GiB): 196 544 MiB of q3_K /
+// iq2_xxs experts and the output head in RAM, none on ROCm.
+function pinLargeTensors(b: TensorLayerBreakdown, maxTensorMib: number | undefined, noTernary = false): TensorLayerBreakdown {
+  const limit = maxTensorMib ? maxTensorMib * MIB : Infinity;
+  const pinned = [
+    ...(maxTensorMib ? (b.large_tensors ?? []).filter(([, bytes]) => bytes > limit) : []),
+    // A ternary tensor that is also large is listed twice; pin it once.
+    ...(noTernary ? (b.ternary_tensors ?? []).filter(([, bytes]) => bytes <= limit) : []),
+  ];
+  if (!pinned.length) return b;
+  const dense = [...b.dense];
+  const moe = [...b.moe];
+  let output = b.output;
+  for (const [block, bytes, isMoe] of pinned) {
+    if (block === -1) output = Math.max(0, output - bytes);
+    else if (block >= 0 && block < dense.length) {
+      if (isMoe) moe[block] = Math.max(0, moe[block] - bytes);
+      else dense[block] = Math.max(0, dense[block] - bytes);
+    }
+  }
+  return { ...b, dense, moe, output };
+}
+
 function buildModel(input: FitSimInput): SimModel | null {
   const { layout, ctx } = input;
   const n = input.nLayer;
   if (n <= 0 || input.breakdown.dense.length !== n || input.breakdown.moe.length !== n) return null;
   // With MTP drafting on, the MTP blocks load as part of the last block.
   const mtpBytes = input.breakdown.mtp ?? 0;
-  const b: TensorLayerBreakdown = input.mtp && mtpBytes > 0
+  const withMtp: TensorLayerBreakdown = input.mtp && mtpBytes > 0
     ? { ...input.breakdown, dense: input.breakdown.dense.map((x, i) => (i === n - 1 ? x + mtpBytes : x)) }
     : input.breakdown;
+  const b = pinLargeTensors(withMtp, input.maxTensorMib, input.noTernaryOnGpu);
   const rowTables = b.row_tables ?? 0;
   // llama.cpp reads a TENSOR_READ_LAZY table through mmap only when it is
   // larger than 4 GiB (--lazy-mode auto, the default); a smaller one, or one
@@ -213,32 +294,65 @@ function buildModel(input: FitSimInput): SimModel | null {
   const bK = input.bytesK ?? 2;
   const bV = input.bytesV ?? 2;
   const caches = blockCaches(layout, n, ctx, bK, bV);
-  const tied = hasTiedOutput(b);
+  // Tied output judged before pinning (a pinned output.weight must not read
+  // as tied); a tied copy larger than the device's buffer stays in RAM too.
+  // A model that computes no vocabulary logits (embedding, classifier) has no
+  // output head, so no tied copy of the embedding goes to the device beside it.
+  const headless = !!layout.no_cache && !layout.no_cache_logits && !layout.no_cache_head;
+  const tied = !headless && hasTiedOutput(withMtp) && !(input.maxTensorMib && (b.max_embed ?? b.embed) > input.maxTensorMib * MIB);
   // The output layer's weights: output.weight, or the tied copy of the token
   // embedding that lands on the GPU beside it.
   const outputBytes = b.output + (tied ? b.embed : 0);
   const outputWeightMib = (tied ? (b.max_embed ?? b.embed) : (b.max_output ?? b.output)) / MIB;
   const pool = layout.indexer_pool ?? 0;
-  const maskMib = (ctx * UBATCH * 2) / Math.max(1, pool) / MIB;
-  // Pooled sparse attention: scoring every block for each ubatch token, about
-  // 20 bytes per (block, token) -- f32 scores, their sort, the pool mask.
-  // Qwen4-35B (kpool 4) at 256k / 384k / 768k / 1M: 640 / 960 / 1920 / 2560
-  // MiB vs llama-fit's 667 / 972 / 1905 / 2521.
-  const indexerStageMib = pool > 0 ? (ctx * UBATCH * INDEXER_BYTES_PER_PAIR) / pool / MIB : 0;
+  // Recurrent-only models (Mamba, RWKV) have no attention and no KQ mask.
+  const attends = /[fs]/.test(layout.kinds ?? "f");
+  const maskMib = attends ? (ctx * UBATCH * 2) / Math.max(1, pool) / MIB : 0;
+  // Block weights the GPU cannot run (ternary on CUDA / ROCm) keep every
+  // block's matmuls on the CPU, and the KQ mask is allocated there with them:
+  // maple-preview TQ1_0 on ROCm b12977 holds 312 MiB of compute at 32k and at
+  // 128k (Vulkan, weights on the GPU: 345 / 441), its host compute growing
+  // instead. The host total already counts the mask.
+  const blockWeightsOnCpu = !!input.noTernaryOnGpu && (b.ternary_tensors ?? []).some(([block, , isMoe]) => block >= 0 && !isMoe);
+  const devMaskMib = blockWeightsOnCpu ? 0 : maskMib;
+  // Pooled sparse attention, mask path: scoring every block for each ubatch
+  // token, about 20 bytes per (block, token) -- f32 scores, their sort, the
+  // pool mask. Qwen4-35B (kpool 4) at 256k / 384k / 768k / 1M: 640 / 960 /
+  // 1920 / 2560 MiB vs llama-fit's 667 / 972 / 1905 / 2521 (Vulkan / ROCm).
+  // CUDA on the mask path (MX150, b13171): 580 / 1032 / 2013 MiB at 256k /
+  // 512k / 1M, 16 bytes.
+  // Row-list path (CUDA, Turing+): one layer's chain is live at a time, the
+  // KQ mask beside the logits stays. VX-Qwen4-35B-A3B-KO-Q8_0 (kpool 4) on
+  // RTX 3090 / 3080 b13171: 575 / 643 / 990 MiB at 256k / 512k / 1M.
+  const kvRows = input.pooledAttention === "kv_rows";
+  const cudaMask = input.pooledAttention === "cuda_mask";
+  const indexerStageMib = pool <= 0
+    ? 0
+    : kvRows
+      ? ((ctx / pool) * (UBATCH * KV_ROWS_BYTES_PER_ENTRY + KV_ROWS_KEY_BYTES)) / MIB + KV_ROWS_BASE_MIB
+      : (ctx * UBATCH * (cudaMask ? CUDA_MASK_INDEXER_BYTES_PER_PAIR : INDEXER_BYTES_PER_PAIR)) / pool / MIB;
+  // Lightning indexer (DSA family): mask + index scores per (cell, token),
+  // plus the measured base of the architecture (shared/gguf.ts).
+  const lightningStageMib = layout.indexer_bpp ? (ctx * UBATCH * layout.indexer_bpp) / MIB + (layout.indexer_base ?? 0) : 0;
   const logitsMib = (layout.vocab ? (layout.vocab * UBATCH * 4) / MIB : 0) + LOGITS_SCRATCH_MIB;
-  const fullMaxBytes = (layout.full_max ?? (layout.full_k + layout.full_v) / Math.max(1, caches.full.filter(Boolean).length)) * Math.max(bK, bV);
+  const fullMaxElems = layout.full_max ?? (layout.full_k + layout.full_v) / Math.max(1, caches.full.filter(Boolean).length);
+  const fullMaxBytes = fullMaxElems * Math.max(bK, bV);
+  const fullF16Bytes = fullMaxElems * 2;
   // What the experts stage copies in: the largest expert tensor, or on rows
   // read before max_moe existed, the whole block's experts.
   const expertCopyMib = b.max_moe != null && b.max_moe > 0 ? b.max_moe / MIB + EXPERT_COPY_SCRATCH_MIB : Math.max(0, ...b.moe) / MIB;
   const moeModel = b.moe.some((x) => x > 0);
   const hybridMoe = moeModel && (layout.kinds ?? "").includes("r");
-  const totalWeights = b.dense.reduce((a, x) => a + x, 0) + b.moe.reduce((a, x) => a + x, 0) + b.embed + b.output + b.other;
+  const totalWeights = withMtp.dense.reduce((a, x) => a + x, 0) + withMtp.moe.reduce((a, x) => a + x, 0) + withMtp.embed + withMtp.output + withMtp.other;
   const totalCacheMib = caches.bytes.reduce((a, x) => a + x, 0) / MIB;
   const budget = input.freeMib - input.marginMib;
 
   const computeMib = (p: Placement): number => {
     const from = n - p.blocks;
-    if (layout.no_cache) return NO_CACHE_COMPUTE_MIB + (p.output ? 0 : outputWeightMib);
+    if (layout.no_cache) {
+      const base = layout.no_cache_logits && layout.vocab ? (UBATCH * layout.vocab * 4) / MIB + NO_CACHE_LOGITS_SCRATCH_MIB : NO_CACHE_COMPUTE_MIB;
+      return base + (p.output ? 0 : outputWeightMib);
+    }
     const attentionScratch = Math.min(ATTENTION_SCRATCH_MIB, (logitsMib - LOGITS_SCRATCH_MIB) / 2);
     // The KQ mask lives beside the logits for the whole graph: llama-fit-params
     // b12977 over 830 models shows compute = logits + mask + 4..40 MiB at every
@@ -247,14 +361,43 @@ function buildModel(input: FitSimInput): SimModel | null {
     // logits into the mask's freed chunk instead of beside it (lfm3, plamo3,
     // minicpm5_moe at 256k: compute = mask + 65..128 MiB, not mask + logits).
     const logitsStage = p.output ? logitsMib : logitsMib + outputWeightMib;
-    const logitsReuseMask = logitsMib - LOGITS_SCRATCH_MIB <= maskMib;
+    const logitsReuseMask = logitsMib - LOGITS_SCRATCH_MIB <= devMaskMib;
     let stage = Math.max(
       indexerStageMib,
-      maskMib + (logitsReuseMask ? Math.max(attentionScratch, logitsStage - logitsMib + LOGITS_SCRATCH_MIB) : Math.max(logitsStage, attentionScratch)),
+      lightningStageMib,
+      devMaskMib + (logitsReuseMask ? Math.max(attentionScratch, logitsStage - logitsMib + LOGITS_SCRATCH_MIB) : Math.max(logitsStage, attentionScratch)),
     );
-    if (caches.full.some((f, i) => f && i < from)) {
-      const perToken = fullMaxBytes + UBATCH * 2 + (hybridMoe ? MOE_CPU_CACHE_EXTRA_BYTES : 0);
-      stage = Math.max(stage, (ctx * perToken) / MIB + CPU_CACHE_SCRATCH_MIB);
+    // Metal: the largest full-attention layer on the GPU holds an F16 copy of
+    // its K and V for the whole context beside the mask (see faKvF16).
+    if (input.faKvF16 && devMaskMib > 0 && caches.full.some((f, i) => f && i >= from)) {
+      stage = Math.max(stage, devMaskMib + (ctx * fullF16Bytes) / MIB + Math.min(FA_KV_F16_SCRATCH_MIB, attentionScratch));
+    }
+    const cpuFull = caches.full.reduce((a, f, i) => a + (f && i < from ? 1 : 0), 0);
+    // CUDA's mask path selects the pooled cells on the CPU (indexer_sel in
+    // src/models/qwen4exp.cpp), so no CPU layer's cache is copied to the
+    // device: AGofficial/Qwen4-9b-Preview at 256k, -ngl 1 on MX150: 535 MiB
+    // of compute, not the copied cache's 1088.
+    const noCpuCopy = cudaMask && pool > 0 && !layout.indexer_bpp;
+    if (cpuFull > 0 && !noCpuCopy) {
+      // In a hybrid MoE model (recurrent layers between the attention ones)
+      // two full-attention layers on the CPU keep two cache copies live at
+      // once; with only one there is one copy, half the bytes (qwen35moe 35B
+      // at 262k on ROCm: 809 MiB with one such layer on the CPU, 1065 with
+      // two or more). Dense hybrids (qwen35) and Gemma-4's SWA/full mix keep
+      // the full size for one layer.
+      // MLA caches one latent per token as K only (no V tensor); the CPU
+      // layers' attention copies it twice, as K and as the V view (GLM-4.7-
+      // Flash at -ngl 20 on ROCm: 380 / 484 / 588 / 712 MiB of compute at
+      // 96k / 128k / 160k / 198k = 2 x 1152 + 1024 B per token + 68 MiB).
+      const mla = !layout.full_v && layout.full_k > 0 && !layout.indexer_bpp && !(layout.kinds ?? "").includes("r");
+      const copyBytes = mla ? 2 * fullMaxBytes : hybridMoe && cpuFull === 1 ? fullMaxBytes / 2 : fullMaxBytes;
+      const perToken = copyBytes + UBATCH * 2 + (hybridMoe ? MOE_CPU_CACHE_EXTRA_BYTES : 0);
+      const cpuCacheMib = (ctx * perToken) / MIB + CPU_CACHE_SCRATCH_MIB;
+      // A lightning indexer's scores and the copied cache are live together:
+      // GLM-5.3-Flash at 512k with every block on the CPU: 2 695 MiB vs
+      // 1 491 at full offload; Hy4-flash 3 100 vs 1 877, Kimi-K3.1 4 076 vs
+      // 2 870 -- the difference is the copied latent + mask per token.
+      stage = Math.max(stage, lightningStageMib > 0 ? lightningStageMib + cpuCacheMib - CPU_CACHE_SCRATCH_MIB : cpuCacheMib);
     }
     // Expert tensors on the CPU are copied in one at a time for prompt
     // processing, whether their block's attention is on the GPU (moved
@@ -266,9 +409,9 @@ function buildModel(input: FitSimInput): SimModel | null {
     // activations (up, then activated) at once. Apertus-70B at -ngl 8 / 16k:
     // 664 MiB; 189 + 276 MiB of weights + 2 x 512 x 43008 x 4 B + mask.
     if (!moeModel && from > 0 && b.ffn_pair_max && b.ffn_rows) {
-      stage = Math.max(stage, maskMib + b.ffn_pair_max / MIB + (2 * UBATCH * b.ffn_rows * 4) / MIB);
+      stage = Math.max(stage, devMaskMib + b.ffn_pair_max / MIB + (2 * UBATCH * b.ffn_rows * 4) / MIB);
     }
-    if (p.movedBlocks > 0 || (p.movedBytes ?? 0) > 0 || (moeModel && b.moe.some((x, i) => x > 0 && i < from))) stage = Math.max(stage, expertCopyMib + maskMib);
+    if (p.movedBlocks > 0 || (p.movedBytes ?? 0) > 0 || (moeModel && b.moe.some((x, i) => x > 0 && i < from))) stage = Math.max(stage, expertCopyMib + devMaskMib);
     return stage;
   };
 
@@ -286,8 +429,26 @@ function buildModel(input: FitSimInput): SimModel | null {
       const i = n - p.movedBlocks;
       weights += b.moe[i] - boundaryCpuBytes(b, i, p.boundary);
     }
+    // Scaled weights the placement puts on the GPU but the backend keeps in
+    // RAM. A block's experts on the GPU are all of them, none (moved), or
+    // what a boundary split leaves; the scaled share is taken in proportion.
+    let kept = 0;
+    if (input.noScaledOnGpu) {
+      const moveFrom = n - p.movedBlocks;
+      for (let i = from; i < n; i++) {
+        kept += Math.min(b.scaled_dense?.[i] ?? 0, b.dense[i]);
+        const scaled = Math.min(b.scaled_moe?.[i] ?? 0, b.moe[i]);
+        if (scaled <= 0 || b.moe[i] <= 0) continue;
+        let onGpu = i < moveFrom ? b.moe[i] : 0;
+        if (p.boundary && p.movedBlocks > 0 && i === moveFrom) onGpu = b.moe[i] - boundaryCpuBytes(b, i, p.boundary);
+        kept += scaled * Math.max(0, Math.min(1, onGpu / b.moe[i]));
+      }
+      if (p.output) kept += b.scaled_output ?? 0;
+      kept = Math.min(kept, weights);
+      weights -= kept;
+    }
     const compute = computeMib(p);
-    return { devMib: weights / MIB + cache / MIB + compute, weights, cacheMib: cache / MIB, compute };
+    return { devMib: weights / MIB + cache / MIB + compute, weights, cacheMib: cache / MIB, compute, kept };
   };
 
   const finish = (p: Placement): FitSimPoint => {
@@ -308,6 +469,7 @@ function buildModel(input: FitSimInput): SimModel | null {
       compute_mib: Math.round(ev.compute),
       ...(rowTables > 0 ? { row_tables_mib: Math.round(rowTableMib), row_tables_file_mib: Math.round(rowTables / MIB), ...(rowTablesOnSsd ? { row_tables_on_ssd: true, row_tables_cache_mib: Math.round(rowTableCacheMib) } : {}), ...(b.row_tables_kind ? { row_tables_kind: b.row_tables_kind } : {}) } : {}),
       ...(mtpBytes > 0 ? { mtp_mib: Math.round(mtpBytes / MIB), mtp_loaded: !!input.mtp } : {}),
+      ...(ev.kept > 0 ? { kept_in_ram_mib: Math.round(ev.kept / MIB) } : {}),
     };
   };
 

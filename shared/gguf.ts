@@ -449,7 +449,7 @@ const EAGER_ROW_TABLE_ARCHES = new Set(["gemma3n"]);
 
 /** A tensor's name, its bytes on disk and, when known, its row count (the
  * last GGUF dimension). */
-export type TensorSize = { name: string; size: number; rows?: number };
+export type TensorSize = { name: string; size: number; rows?: number; /** ggml type id */ type?: number };
 
 // Lookup tables read by row (one row per token or per n-gram hash), not
 // multiplied as a whole: Gemma's per-layer embeddings (rows = vocabulary)
@@ -550,6 +550,10 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
     const indexerKeyLengths = new Map<string, number>();
     const compressRatioArrays = new Map<string, number[]>();
     const kvSourceLayerArrays = new Map<string, number[]>();
+    const kvSourceMapArrays = new Map<string, number[]>();
+    const indexerTypeArrays = new Map<string, number[]>();
+    const indexerKpools = new Map<string, number>();
+    const mlaKeys = new Set<string>();
     const loopKeys = new Map<string, number>();
     // Full per-layer arrays (or [scalar]) for buildKvLayout.
     const headCountKvArrays = new Map<string, number[]>();
@@ -654,6 +658,14 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
         indexerKeyLengths.set(key, await reader.numeric(valueType));
       } else if (key.endsWith(".attention.compress_ratios") && valueType === GGUF_TYPE.ARRAY) {
         compressRatioArrays.set(key, await reader.numericScalarOrArray(valueType));
+      } else if (key.endsWith(".attention.indexer.kpool") && valueType !== GGUF_TYPE.ARRAY && valueType !== GGUF_TYPE.STRING) {
+        indexerKpools.set(key, await reader.numeric(valueType));
+      } else if (key.endsWith(".attention.indexer.types") && valueType === GGUF_TYPE.ARRAY) {
+        indexerTypeArrays.set(key, await reader.numericScalarOrArray(valueType));
+      } else if ((key.endsWith(".attention.key_length_mla") || key.endsWith(".attention.value_length_mla")) && valueType !== GGUF_TYPE.ARRAY && valueType !== GGUF_TYPE.STRING) {
+        if ((await reader.numeric(valueType)) > 0) mlaKeys.add(key);
+      } else if (key.endsWith(".attention.kv_source_map") && valueType === GGUF_TYPE.ARRAY) {
+        kvSourceMapArrays.set(key, await reader.numericScalarOrArray(valueType));
       } else if (key.endsWith(".attention.kv_source_layers") && valueType === GGUF_TYPE.ARRAY) {
         kvSourceLayerArrays.set(key, await reader.numericScalarOrArray(valueType));
       } else if (/\.(loop\.(start|end|count)|num_loops)$/.test(key) && valueType !== GGUF_TYPE.ARRAY && valueType !== GGUF_TYPE.STRING) {
@@ -708,7 +720,7 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
     // param_count (tensor_info can only be streamed through once) and turned
     // into tensor_layer_bytes below via offset deltas, once the data
     // section's start is known.
-    const tensorOffsets: { name: string; offset: number; rows: number }[] = [];
+    const tensorOffsets: { name: string; offset: number; rows: number; type: number }[] = [];
     try {
       // No tensor_info_count field exists: the tensor_infos array follows the
       // KV metadata directly and is counted by the header's tensor_count
@@ -731,9 +743,9 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
           elements *= BigInt(dim);
           rows = Number(dim);
         }
-        await reader.u32(); // tensor type -- not needed for the element count or the byte-size-by-offset-delta below
+        const type = await reader.u32(); // only to flag types some GPU backends cannot run (TERNARY_TYPES)
         const offset = await reader.u64();
-        tensorOffsets.push({ name, offset, rows });
+        tensorOffsets.push({ name, offset, rows, type });
         total += elements;
       }
       param_count = total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : null;
@@ -769,7 +781,7 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
           const next = i + 1 < sorted.length ? sorted[i + 1].offset : fileSize - dataSectionStart;
           sizes.set(sorted[i].name, Math.max(0, next - sorted[i].offset));
         }
-        tensor_sizes = tensorOffsets.map((t) => ({ name: t.name, size: sizes.get(t.name) ?? 0, rows: t.rows }));
+        tensor_sizes = tensorOffsets.map((t) => ({ name: t.name, size: sizes.get(t.name) ?? 0, rows: t.rows, type: t.type }));
         if (n_layer != null && n_layer > 0 && tensorOffsets.length > 0) {
           tensor_layer_bytes = buildTensorLayerBreakdown(tensor_sizes, n_layer, mtpLayerCounts.get(`${architecture}.nextn_predict_layers`) ?? 0, rowTablesReadLazily(architecture));
         }
@@ -803,11 +815,12 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
             sharedKvLayers: sharedKvLayerCounts.get(`${architecture}.attention.shared_kv_layers`) ?? 0,
             fullAttentionInterval: fullAttentionIntervals.get(`${architecture}.full_attention_interval`) ?? null,
             recurrentLayers: recurrentLayerArrays.get(`${architecture}.attention.recurrent_layers`) ?? null,
-            noCache:
-              NO_MEMORY_ARCHES.has(architecture) ||
-              (architecture === "lfm2" &&
-                causalFlags.get(`${architecture}.attention.causal`) === false &&
-                ((decisionBlockCounts.get(`${architecture}.decision.block_count`) ?? blockCounts.get(`${architecture}.decision.block_count`)) ?? 0) > 0),
+            noCache: keepsNoMemory(
+              architecture,
+              causalFlags.get(`${architecture}.attention.causal`),
+              (decisionBlockCounts.get(`${architecture}.decision.block_count`) ?? blockCounts.get(`${architecture}.decision.block_count`)) ?? 0,
+            ),
+            noCacheLogits: architecture === "lfm3" && causalFlags.get(`${architecture}.attention.causal`) === false,
             ssmConvKernel: ssmKeys.get(`${architecture}.ssm.conv_kernel`) ?? null,
             ssmInnerSize: ssmKeys.get(`${architecture}.ssm.inner_size`) ?? null,
             ssmStateSize: ssmKeys.get(`${architecture}.ssm.state_size`) ?? null,
@@ -817,6 +830,11 @@ export async function parseGgufInfo(source: GgufByteSource, chunkBytes = READ_CH
             indexerKeyLength: indexerKeyLengths.get(`${architecture}.attention.indexer.key_length`) ?? null,
             compressRatios: compressRatioArrays.get(`${architecture}.attention.compress_ratios`) ?? null,
             kvSourceLayers: kvSourceLayerArrays.get(`${architecture}.attention.kv_source_layers`) ?? null,
+            kvSourceMap: kvSourceMapArrays.get(`${architecture}.attention.kv_source_map`) ?? null,
+            indexerTypes: indexerTypeArrays.get(`${architecture}.attention.indexer.types`) ?? null,
+            indexerKpool: indexerKpools.get(`${architecture}.attention.indexer.kpool`) ?? null,
+            mla: mlaKeys.has(`${architecture}.attention.key_length_mla`) && mlaKeys.has(`${architecture}.attention.value_length_mla`),
+            trainedCtx: contextLengths.get(`${architecture}.context_length`) ?? null,
             loopStart: loopKeys.get(`${architecture}.loop.start`) ?? null,
             loopEnd: loopKeys.get(`${architecture}.loop.end`) ?? null,
             loopCount: loopKeys.get(`${architecture}.loop.count`) ?? null,
@@ -940,8 +958,11 @@ export interface KvHeaderInputs {
    * Overrides full_attention_interval when present (llama.cpp does). */
   recurrentLayers?: number[] | null;
   /** llama.cpp allocates no KV and no recurrent state for this model
-   * (NO_MEMORY_ARCHES, or a non-causal LFM2 with decision layers). */
+   * (NO_MEMORY_ARCHES, a non-causal LFM2 with decision layers, or a non-causal LFM3). */
   noCache?: boolean;
+  /** A cacheless model that still computes full-vocabulary logits for the
+   * whole ubatch (LFM3's decision graph scores over the tied embedding). */
+  noCacheLogits?: boolean;
   fullAttentionInterval: number | null;
   ssmConvKernel?: number | null;
   ssmInnerSize?: number | null;
@@ -957,9 +978,23 @@ export interface KvHeaderInputs {
   /** <arch>.attention.compress_ratios: any non-zero entry means a pooled
    * indexer, whose cached row holds the raw and the pooled key (2 x width). */
   compressRatios?: number[] | null;
+  /** <arch>.attention.indexer.types: per layer, 1 where the indexer is
+   * "full" and caches its own keys (GLM-5.2+); other layers reuse them. */
+  indexerTypes?: number[] | null;
+  /** <arch>.attention.indexer.kpool: a pooled indexer caches the inputs of
+   * its pooled key instead of the key (hy_v4_flash, glm5-next). */
+  indexerKpool?: number | null;
+  /** key_length_mla and value_length_mla both set: llama.cpp caches the
+   * compressed latent as K only (no V cache; V is a view of K). */
+  mla?: boolean;
+  /** <arch>.context_length (GLM-DSA picks its indexer default from it). */
+  trainedCtx?: number | null;
   /** <arch>.attention.kv_source_layers: the layers that own a compressed
    * cache (DeepSeek-V4.1 shares each with the layers after it). */
   kvSourceLayers?: number[] | null;
+  /** <arch>.attention.kv_source_map: per layer, the layer whose cache it
+   *  reads. A layer that names another one owns none (Mistral Large 4). */
+  kvSourceMap?: number[] | null;
   /** <arch>.loop.start / .loop.end / .loop.count: blocks [start, end) run
    * count times, each pass with its own cache slots. */
   loopStart?: number | null;
@@ -1009,6 +1044,14 @@ export function kvLayerWalk(h: KvHeaderInputs): KvLayerEntry[] | null {
     dInner > 0 && dState > 0
       ? (Math.max(0, (h.ssmConvKernel ?? 0) - 1) * (dInner + 2 * (h.ssmGroupCount ?? 0) * dState) + dState * dInner) * 4
       : 0;
+  // Indexer cache row, in key widths: the raw and the pooled key with
+  // compress_ratios (Qwen4); value + gate for a k-pool indexer in
+  // llama_kv_cache_dsa (hy_v4_flash: 256 of a 128 key), indexer_kpool_row = 3
+  // in llama_memory_hybrid_idx, the recurrent hybrids (glm5-next: 384).
+  const hybrid = (h.headCountKv ?? []).some((x) => x === 0) || (h.recurrentLayers ?? []).some((x) => x !== 0);
+  // MiniMax Sparse Attention (llama_kv_cache_msa) keeps a K and a V for its
+  // indexer head (b13171: 3 840 + 3 840 MiB at 256k over 60 layers).
+  const indexerRow = h.compressRatios?.some((r) => r > 0) || h.architecture === "minimax-m3" ? 2 : (h.indexerKpool ?? 0) > 0 ? (hybrid ? 3 : 2) : 1;
   const out: KvLayerEntry[] = [];
   for (let il = 0; il < h.nLayer; il++) {
     if (il >= kvLayers) {
@@ -1037,8 +1080,16 @@ export function kvLayerWalk(h: KvHeaderInputs): KvLayerEntry[] | null {
     if (dK == null || dV == null) return null;
     // The indexer caches one key per token for each full-attention layer
     // (llama_kv_cache_dsa / llama_memory_hybrid_idx: a single key head).
-    const indexerK = !isSwa && h.indexerKeyLength ? h.indexerKeyLength * (h.compressRatios?.some((r) => r > 0) ? 2 : 1) : 0;
-    out.push({ kind: isSwa ? "swa" : "full", kElems: heads * dK + indexerK, vElems: heads * dV, stateBytes: 0, ...(indexerK ? { indexerElems: indexerK } : {}) });
+    const indexerHere = !isSwa && !!h.indexerKeyLength && indexerFull(h, il);
+    const indexerK = indexerHere ? h.indexerKeyLength! * indexerRow : 0;
+    // MLA (key_length_mla + value_length_mla): the cache holds the latent as
+    // K only; llama_kv_cache allocates no V tensor (has_v = !is_mla).
+    if ((h.kvSourceMap?.[il] ?? il) !== il) {
+      // Reads another layer's cache; a full indexer still has its own.
+      out.push(indexerK ? { kind: "full", kElems: indexerK, vElems: 0, stateBytes: 0, indexerElems: indexerK } : { kind: "none", kElems: 0, vElems: 0, stateBytes: 0 });
+      continue;
+    }
+    out.push({ kind: isSwa ? "swa" : "full", kElems: heads * dK + indexerK, vElems: h.mla ? 0 : heads * dV, stateBytes: 0, ...(indexerK ? { indexerElems: indexerK } : {}) });
   }
   // Looped blocks get a cache slot per pass (llama.cpp expands n_layer_all):
   // their cache counts once per pass, on the block's own device.
@@ -1051,6 +1102,15 @@ export function kvLayerWalk(h: KvHeaderInputs): KvLayerEntry[] | null {
     const k = passes(il);
     return k === 1 ? e : { ...e, kElems: e.kElems * k, vElems: e.vElems * k, stateBytes: e.stateBytes * k, ...(e.indexerElems ? { indexerElems: e.indexerElems * k } : {}) };
   });
+}
+
+// Whether layer il's indexer owns a key cache: indexer.types when present
+// (the others reuse a full layer's selection), else every layer -- except
+// GLM-DSA from 5.2 on, which defaults to 1-1-then-every-4th.
+function indexerFull(h: KvHeaderInputs, il: number): boolean {
+  if (h.indexerTypes && h.indexerTypes.length > 0) return (h.indexerTypes[il] ?? h.indexerTypes[h.indexerTypes.length - 1]) !== 0;
+  if (h.architecture !== "glm-dsa" || (h.trainedCtx ?? 0) < 1048576) return true;
+  return il < 2 || (il - 2) % 4 === 0;
 }
 
 // Architectures llama_model::create_memory gives llama_kv_cache_dsv4 (b12977):
@@ -1110,14 +1170,36 @@ export function buildKvLayout(h: KvHeaderInputs): KvLayout | null {
   // (src/models/apertus.cpp): the head's logits, the padding and the result
   // are live at once -- 2 x vocab rows of logits (Apertus-Nash-8B: 1 138 MiB
   // of compute at 64k, 266 752-token vocabulary, 131 072-row head).
-  if (out.vocab && h.vocabOut != null && h.vocabOut > 0 && h.vocabOut < out.vocab) out.vocab *= 2;
+  // qwen3tts pads its head the same way (REPEAT + CONCAT to the vocabulary,
+  // llama.cpp b13171: 615 MiB of compute at 155 008 tokens).
+  if (out.vocab && ((h.vocabOut != null && h.vocabOut > 0 && h.vocabOut < out.vocab) || h.architecture === "qwen3tts")) out.vocab *= 2;
   if (h.noCache) out.no_cache = true;
+  if (h.noCache && h.noCacheLogits) out.no_cache_logits = true;
+  if (h.noCache && h.architecture === "gemma-embedding") out.no_cache_head = true;
   out.kinds = walk.map((e) => (e.kind === "full" ? "f" : e.kind === "swa" ? "s" : e.kind === "recurrent" ? "r" : "n")).join("");
   out.full_max = fullMax;
   const pools = (h.compressRatios ?? []).filter((r) => r > 0);
   if ((h.indexerKeyLength ?? 0) > 0 && pools.length > 0 && !DSV4_MEMORY_ARCHES.has(h.architecture)) out.indexer_pool = Math.min(...pools);
+  const lightning = SPARSE_INDEXER_STAGE[h.architecture];
+  if (lightning) {
+    out.indexer_bpp = lightning[0];
+    out.indexer_base = lightning[1];
+  }
   return out;
 }
+
+// Sparse-attention (lightning indexer) graphs score every cached token for
+// each ubatch token: at full offload the compute buffer is
+// bytes x ctx x ubatch + base MiB -- the f16 mask plus the f32 index scores
+// and, for some, a second f32 copy for the top-k. Fitted on llama-fit-params
+// b12977 compute at 512k and 1M context (every model of an architecture
+// agrees to a few MiB).
+const SPARSE_INDEXER_STAGE: Record<string, [bytes: number, baseMib: number]> = {
+  "deepseek32": [6, 368], "mistral-large4": [6, 345], "hy_v4": [6, 264],
+  "inkling2": [6, 348], "inkling2_loop": [6, 250], "glm5-next": [5.56, 67],
+  "hy_v4_flash": [7.05, 78], "glm-dsa": [10, 224], "kimi-k31": [10, 310],
+  "deepseek4": [3.5, 0], "deepseek41": [15, 13],
+};
 
 // Architectures llama_model::create_memory gives no memory at all (b11609,
 // src/llama-model.cpp): encoders, embedding models, diffusion LMs and the
@@ -1128,6 +1210,15 @@ export const NO_MEMORY_ARCHES = new Set([
   "wavtokenizer-dec", "modern-bert", "gemma-embedding", "gemma-embedding2",
   "dream", "llada", "llada-moe", "rnd1", "clef",
 ]);
+
+/** llama_model::create_memory returns no memory: NO_MEMORY_ARCHES, a non-causal
+ * LFM2 with decision layers, and any non-causal LFM3 (its decision graph reads
+ * the whole prompt in one batch and keeps nothing). */
+export function keepsNoMemory(architecture: string, causal: boolean | undefined, decisionBlocks: number): boolean {
+  if (NO_MEMORY_ARCHES.has(architecture)) return true;
+  if (causal !== false) return false;
+  return architecture === "lfm3" || (architecture === "lfm2" && decisionBlocks > 0);
+}
 
 // A block's transformer-block tensors, e.g. "blk.12.attn_q.weight" -- capture
 // group 1 is the block index, group 2 is everything after it.
@@ -1159,7 +1250,20 @@ function isMoeExpertTensorName(rest: string): boolean {
 // or non-standard file) falls back to the "other" bucket rather than
 // crashing or silently growing the per-block arrays past the real layer
 // count.
+// Tensors above this size are listed one by one (TensorLayerBreakdown.
+// large_tensors): a device whose largest buffer is smaller keeps them in RAM.
+const LARGE_TENSOR_BYTES = 1024 * 1024 * 1024;
+// ggml's ternary types, TQ1_0 (34) and TQ2_0 (35): listed one by one
+// (TensorLayerBreakdown.ternary_tensors), since the CUDA / ROCm backends have
+// no kernels for them.
+const TERNARY_TYPES = new Set([34, 35]);
+
 export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number, mtpLayers = 0, lazyRowTables = false): TensorLayerBreakdown {
+  // An encoder-only model (t5encoder) names its blocks enc.blk.N. Without this
+  // they all count as "other" weights: umt5-xxl's 5.7 GiB stayed in RAM here
+  // while llama.cpp b13171 put it on the GPU.
+  const encoderOnly = !tensors.some((t) => /^(?:dec\.)?blk\./.test(t.name));
+  const blockTensor = encoderOnly ? /^enc\.blk\.(\d+)\.(.+)$/ : BLOCK_TENSOR;
   if (!isPlausibleLayerCount(nLayer)) throw new RangeError(`implausible layer count ${nLayer}`);
   const dense = new Array(nLayer).fill(0);
   const moe = new Array(nLayer).fill(0);
@@ -1183,6 +1287,35 @@ export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number,
   const ffnDown = new Array(nLayer).fill(0);
   const ffnTop = Array.from({ length: nLayer }, () => [0, 0]);
   let ffnRows = 0;
+  const large: number[][] = [];
+  const ternary: number[][] = [];
+  // Matmul weights that carry their own weight-scale tensor ("X.weight" +
+  // "X.scale" -- every NVFP4 weight does), counted with that scale. See
+  // TensorLayerBreakdown.scaled_moe for why they matter.
+  const names = new Set(tensors.map((t) => t.name));
+  const sizeOf = new Map(tensors.map((t) => [t.name, t.size]));
+  const scaledDense = new Array(nLayer).fill(0);
+  const scaledMoe = new Array(nLayer).fill(0);
+  let scaledOutput = 0;
+  let anyScaled = false;
+  for (const t of tensors) {
+    if (!t.name.endsWith(".weight")) continue;
+    const scaleName = t.name.slice(0, -".weight".length) + ".scale";
+    if (!names.has(scaleName)) continue;
+    const bytes = t.size + (sizeOf.get(scaleName) ?? 0);
+    const blockMatch = blockTensor.exec(t.name);
+    if (blockMatch) {
+      const idx = Number(blockMatch[1]);
+      if (!(Number.isInteger(idx) && idx >= 0 && idx < nLayer)) continue;
+      if (isMoeExpertTensorName(blockMatch[2])) scaledMoe[idx] += bytes;
+      else scaledDense[idx] += bytes;
+      anyScaled = true;
+    } else if (t.name.startsWith("output.")) {
+      scaledOutput += bytes;
+      anyScaled = true;
+    }
+  }
+
 
   for (const t of tensors) {
     const kind = rowTableKind(t.name, t.rows, vocab);
@@ -1191,7 +1324,7 @@ export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number,
       kinds.add(kind);
       continue;
     }
-    const blockMatch = BLOCK_TENSOR.exec(t.name);
+    const blockMatch = blockTensor.exec(t.name);
     if (blockMatch) {
       const idx = Number(blockMatch[1]);
       if (Number.isInteger(idx) && idx >= 0 && idx < nLayer) {
@@ -1203,6 +1336,8 @@ export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number,
         if (rest.startsWith("ffn_gate")) ffnGate[idx] += t.size;
         else if (rest.startsWith("ffn_up")) ffnUp[idx] += t.size;
         else if (rest.startsWith("ffn_down")) ffnDown[idx] += t.size;
+        if (t.size > LARGE_TENSOR_BYTES) large.push([idx, t.size, isMoeExpertTensorName(rest) ? 1 : 0]);
+        if (t.type != null && TERNARY_TYPES.has(t.type)) ternary.push([idx, t.size, isMoeExpertTensorName(rest) ? 1 : 0]);
         if (isMoeExpertTensorName(rest)) {
           moe[idx] += t.size;
           maxMoe = Math.max(maxMoe, t.size);
@@ -1226,6 +1361,8 @@ export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number,
     } else if (t.name.startsWith("output_norm.") || t.name.startsWith("output.")) {
       output += t.size;
       maxOutput = Math.max(maxOutput, t.size);
+      if (t.size > LARGE_TENSOR_BYTES) large.push([-1, t.size, 0]);
+      if (t.type != null && TERNARY_TYPES.has(t.type)) ternary.push([-1, t.size, 0]);
     } else {
       other += t.size;
     }
@@ -1237,8 +1374,13 @@ export function buildTensorLayerBreakdown(tensors: TensorSize[], nLayer: number,
     ffn_gate: ffnGate, ffn_up: ffnUp, ffn_down: ffnDown,
     ...(ffnRows > 0 ? { ffn_pair_max: Math.max(...ffnTop.map(([a, c]) => a + c)), ffn_rows: ffnRows } : {}),
     ...(mtp > 0 ? { mtp } : {}),
+    ...(names.has("output.weight") ? { own_head: true } : {}),
+    ...(large.length > 0 ? { large_tensors: large } : {}),
+    ...(ternary.length > 0 ? { ternary_tensors: ternary } : {}),
     ...(rowTables > 0 ? { row_tables: rowTables } : {}),
     ...(rowTables > 0 && lazyRowTables ? { row_tables_lazy: true } : {}),
+    // Only on files that have such weights, so every other row stays as it was.
+    ...(anyScaled ? { scaled_dense: scaledDense, scaled_moe: scaledMoe, scaled_output: scaledOutput } : {}),
     ...(kinds.has("engram") ? { row_tables_kind: "engram" as const } : kinds.has("ple") ? { row_tables_kind: "ple" as const } : {}),
   };
 }

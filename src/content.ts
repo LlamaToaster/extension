@@ -19,6 +19,7 @@ import { mapChipFiles, mapChipsBySize } from "./fileMap";
 import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
+import { isRateLimitMessage } from "./rateLimit";
 
 /** Hugging Face's dark theme puts a "dark" class on <html>. */
 function pageIsDark(): boolean {
@@ -316,8 +317,14 @@ function updateBar() {
     title = "Every file here is an MTP head or a DFlash, DSpark or EAGLE3 draft model: it runs next to a model, not on its own.";
   } else if (p.ready && p.armed) {
     const failed = p.chips.every((c) => c.state === "error" || c.state === "skipped");
-    text = failed ? "Couldn't check these files. Click the toaster to try again." : "Checked for this machine. Click to check again.";
-    title = "Hover a mark for the figures. Context and memory settings are under the LlamaToaster button in the toolbar.";
+    const limited = p.chips.find((c) => c.state === "error" && isRateLimitMessage(c.error))?.error;
+    if (limited) {
+      text = failed ? limited : `${limited} Some quants weren't checked.`;
+      title = `${text}\n\nHugging Face allows only so many requests in a few minutes. Click the toaster to check again once the wait is over.`;
+    } else {
+      text = failed ? "Couldn't check these files. Click the toaster to try again." : "Checked for this machine. Click to check again.";
+      title = "Hover a mark for the figures. Context and memory settings are under the LlamaToaster button in the toolbar.";
+    }
   } else {
     text = "Will it fit? Click the toaster to check.";
     title = "LlamaToaster reads each quant's header and marks what fits this machine";
@@ -653,7 +660,8 @@ async function calculate(cacheOnly = false) {
         continue;
       }
       c.state = "error";
-      c.error = `Could not list this repo's files: ${err instanceof Error ? err.message : String(err)}`;
+      const msg = err instanceof Error ? err.message : String(err);
+      c.error = isRateLimitMessage(msg) ? msg : `Could not list this repo's files: ${msg}`;
     }
   } finally {
     p.running = false;

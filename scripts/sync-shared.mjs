@@ -5,7 +5,7 @@
 //   node scripts/sync-shared.mjs <path to a LlamaToaster/LlamaToaster checkout>
 //
 // Which files: every shared/*.ts reached by following relative imports from
-// src/ (and from those files in turn). Files no longer reached are removed.
+// src/ and web/ (and from those files in turn). Files no longer reached are removed.
 // shared/ is never edited here: change it in the app repo, then sync. The
 // "Sync shared" workflow runs this daily and opens a PR when anything changed.
 
@@ -41,18 +41,20 @@ function sharedImports(src, fromDir, sharedDir) {
   return found;
 }
 
-// Roots: the extension's own sources, whose imports point at ./shared.
+// Roots: the extension's and the web page's own sources, whose imports point at ./shared.
 const queue = [];
-for (const f of readdirSync(join(here, "src"))) {
-  if (!f.endsWith(".ts")) continue;
-  queue.push(...sharedImports(readFileSync(join(here, "src", f), "utf8"), join(here, "src"), outDir));
+for (const dir of ["src", "web"]) {
+  for (const f of readdirSync(join(here, dir))) {
+    if (!f.endsWith(".ts")) continue;
+    queue.push(...sharedImports(readFileSync(join(here, dir, f), "utf8"), join(here, dir), outDir));
+  }
 }
 const needed = new Set();
 while (queue.length) {
   const name = queue.pop();
   if (needed.has(name)) continue;
   const path = join(upShared, name);
-  if (!existsSync(path)) throw new Error(`src/ imports shared/${name}, which LlamaToaster's shared/ does not have`);
+  if (!existsSync(path)) throw new Error(`src/ or web/ imports shared/${name}, which LlamaToaster's shared/ does not have`);
   needed.add(name);
   queue.push(...sharedImports(readFileSync(path, "utf8"), upShared, upShared));
 }

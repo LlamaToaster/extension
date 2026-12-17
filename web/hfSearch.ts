@@ -4,6 +4,8 @@
 // browser: the Hub API answers with CORS, Link header included.
 
 import { auxTags, type AuxTag } from "../shared/hfAuxFiles";
+import { extraQuant } from "../shared/quantName";
+import { rateLimitError } from "../src/rateLimit";
 
 export type HfSortField = "relevance" | "downloads" | "likes" | "newest" | "updated";
 export const HF_SORT_OPTIONS: { value: HfSortField; label: string }[] = [
@@ -51,6 +53,7 @@ export async function searchHfGgufModels(query: string, sort: HfSortField, dir: 
   if (cursor) params.set("cursor", cursor);
   for (const f of ["downloads", "likes", "createdAt", "lastModified"]) params.append("expand", f);
   const res = await fetch(`https://huggingface.co/api/models?${params}`, { signal });
+  if (res.status === 429) throw new Error(rateLimitError(res.headers));
   if (!res.ok) throw new Error(`HF search failed: ${res.status}`);
   const data = (await res.json()) as { id: string; downloads?: number; likes?: number; createdAt?: string; lastModified?: string }[];
   const next = parseNextLink(res.headers.get("link"));
@@ -80,6 +83,7 @@ export async function listHfGgufFiles(repoId: string, signal?: AbortSignal): Pro
     const res: Response = await fetch(url, { signal });
     if (res.status === 401 || res.status === 403) throw new Error("This repository is gated or private. The Chrome extension can read it with your Hugging Face session; a web page can't.");
     if (res.status === 404) throw new Error("Repository not found.");
+    if (res.status === 429) throw new Error(rateLimitError(res.headers));
     if (!res.ok) throw new Error(`HF tree fetch failed: ${res.status}`);
     const data = (await res.json()) as { type: string; path: string; size?: number; lfs?: { size?: number } }[];
     for (const e of data) if (e.type === "file" && e.path.toLowerCase().endsWith(".gguf")) files.push({ path: e.path, size_bytes: e.lfs?.size ?? e.size ?? 0 });
@@ -94,7 +98,7 @@ const QUANT_PATTERN = /(?:^|[-_.])(UD[-_])?((?:IQ|Q|MXFP)[0-9]+(?:_[A-Z0-9]+)*|F
 
 export function extractQuant(filename: string): string | null {
   const m = filename.match(QUANT_PATTERN);
-  if (!m) return null;
+  if (!m) return extraQuant(filename);
   return (m[1] ? "UD-" : "") + m[2].toUpperCase();
 }
 
@@ -103,7 +107,7 @@ function quantBitRank(quant: string | null): number {
   const code = quant.replace(/^UD-/, "");
   if (/^F32$/i.test(code)) return 32;
   if (/^(F16|BF16)$/i.test(code)) return 16;
-  const m = code.match(/^(?:I?Q|MXFP)(\d+)/i);
+  const m = code.match(/^(?:I?Q|TQ|MXFP|NVFP)(\d+)/i);
   return m ? Number(m[1]) : Infinity;
 }
 

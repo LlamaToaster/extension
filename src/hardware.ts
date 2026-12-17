@@ -1,6 +1,7 @@
 import type { HelperGpu } from "./helper";
 import { isFastUnified } from "../shared/fitGrade";
 import { estimateMetalWorkingSetMib, macosMajor } from "../shared/metalBudget";
+import { pooledAttentionFor, type PooledAttention } from "../shared/pooledAttention";
 // What a browser can learn about the machine's memory.
 //
 // RAM: chrome.system.memory gives the real total and available figures.
@@ -106,6 +107,7 @@ export async function detectGpu(): Promise<GpuInfo> {
   let noGpu = false;
   let vramMib: number | null = null;
   let integrated: boolean | null = null;
+  let maxBufferMib: number | null = null;
   // WebGL names the card when it can. WebGPU is asked either way, for the memory
   // heaps and the adapter type, which only its adapter info gives (with the
   // developer flag). Its name, vendor and "no adapter" answers are used only
@@ -126,6 +128,8 @@ export async function detectGpu(): Promise<GpuInfo> {
       }
       vramMib = vramFromHeaps(info?.memoryHeaps);
       integrated = integratedFromType(info?.type);
+      const maxBuffer = adapter.limits?.maxBufferSize;
+      if (typeof maxBuffer === "number" && maxBuffer > 0) maxBufferMib = Math.floor(maxBuffer / 1048576);
     }
   } catch {
     // No WebGPU: fall back on WebGL alone.
@@ -145,6 +149,7 @@ export async function detectGpu(): Promise<GpuInfo> {
     noGpu,
     softwareRenderer,
     vramMib,
+    maxBufferMib,
     detectedAt: Date.now(),
   };
 }
@@ -201,13 +206,29 @@ export interface MemoryPicture {
   /** Unified memory fast enough to grade like VRAM (Apple silicon, Strix
    * Halo, GB10); an integrated GPU on ordinary DDR grades like the CPU. */
   fastUnified?: boolean;
+  /** Largest tensor the GPU takes, MiB: the browser's WebGPU buffer limit, used as
+   * llama.cpp's Vulkan limit (larger tensors stay in RAM). Not set for NVIDIA
+   * (CUDA has no such limit) or Apple. */
+  maxTensorMib?: number;
+  /** Vulkan, assumed on the same cards: weights stored with a weight scale
+   * (NVFP4) stay in RAM. */
+  noScaledOnGpu?: boolean;
+  /** Metal (Apple): every flash-attention node reserves an F16 copy of K and V
+   * in the compute buffer. */
+  faKvF16?: boolean;
+  /** How pooled sparse attention reads K/V: llama.cpp's own answer from the
+   * worker, through the helper (shared/pooledAttention.ts). Not set without
+   * one: the default mask path, which counts the most. */
+  pooledAttention?: PooledAttention;
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
 export type SavedVram = { mib: number; source: VramSource } | null;
 
 export function memoryPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {
-  const real = realPicture(gpu, ram, s, helper, saved);
+  const found = realPicture(gpu, ram, s, helper, saved);
+  const apple = helper?.vendor === "Apple" || /apple/i.test(`${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`);
+  const real = apple && found.kind !== "cpu" ? { ...found, faKvF16: true } : found;
   return s.whatIf ? whatIfPicture(real, s) : real;
 }
 
@@ -242,14 +263,30 @@ function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, h
       const total = apple ? Math.min(pool, helper.gpuLimitMib ?? estimateMetalWorkingSetMib(pool, macosMajor(helper.macosVersion))) : pool;
       const used = helper.sharedUsedMib ?? 0;
       const free = Math.max(0, Math.min(total, pool - used, ramAvail ?? Infinity));
-      return { kind: "unified", deviceTotalMib: total, deviceFreeMib: free, ...base, fastUnified: apple || isFastUnified([helper.name]) };
+      return { kind: "unified", deviceTotalMib: total, deviceFreeMib: free, ...base, fastUnified: apple || isFastUnified([helper.name]), ...pooledFrom(helper) };
     }
     // The worker's measured total is the first source: nothing else overrides it.
     const total = helper.dedicatedTotalMib;
     const used = helper.dedicatedUsedMib ?? 0;
-    return { kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base };
+    return withTensorLimit({ kind: "vram", deviceTotalMib: total, deviceFreeMib: Math.max(0, total - used), ...base, ...pooledFrom(helper) }, gpu);
   }
-  return estimatedPicture(gpu, ram, s, saved);
+  return withTensorLimit(estimatedPicture(gpu, ram, s, saved), gpu);
+}
+
+/** The worker's answer on K/V row-list attention, when the helper passes one. */
+function pooledFrom(helper: HelperGpu): { pooledAttention?: PooledAttention } {
+  const path = pooledAttentionFor(helper.kvRows?.backend, helper.kvRows?.kvRows);
+  return path ? { pooledAttention: path } : {};
+}
+
+/** NVIDIA cards most likely run CUDA and Apple runs Metal; other dedicated
+ * cards most likely run Vulkan, where WebGPU's buffer limit stands for the driver's. */
+export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): MemoryPicture {
+  const limit = gpu?.maxBufferMib;
+  if (mem.kind !== "vram" || !gpu) return mem;
+  const id = `${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`;
+  if (/apple/i.test(id) || /nvidia|geforce|quadro|rtx|tesla/i.test(id)) return mem;
+  return { ...mem, noScaledOnGpu: true, ...(limit ? { maxTensorMib: limit } : {}) };
 }
 
 function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, saved: SavedVram): MemoryPicture {

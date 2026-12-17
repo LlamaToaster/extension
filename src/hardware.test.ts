@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps } from "./hardware";
+import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps, withTensorLimit } from "./hardware";
 import { DEFAULT_SETTINGS, type GpuInfo } from "./settings";
+import type { HelperGpu } from "./helper";
 
 describe("cleanRendererName", () => {
   it("names the Apple chip from ANGLE's Metal renderer string (Mac)", () => {
@@ -116,5 +117,56 @@ describe("memoryPicture: Apple silicon's Metal limit", () => {
   });
   it("a helper without the field (older worker) falls back to the estimate", () => {
     expect(memoryPicture(mac, { totalMib: 32768, availableMib: 30000 }, DEFAULT_SETTINGS, helper()).deviceTotalMib).toBe(21845);
+  });
+});
+
+describe("withTensorLimit", () => {
+  it("marks the cards taken for Vulkan as keeping scaled weights in RAM, with or without a limit", () => {
+    const card = (name: string, maxBufferMib: number | null) => ({ name, vendor: null, maxBufferMib }) as unknown as Parameters<typeof withTensorLimit>[1];
+    const mem = { kind: "vram" } as Parameters<typeof withTensorLimit>[0];
+    expect(withTensorLimit(mem, card("AMD Radeon RX 6600 XT", null)).noScaledOnGpu).toBe(true);
+    expect(withTensorLimit(mem, card("NVIDIA GeForce RTX 4090", 2048)).noScaledOnGpu).toBeUndefined();
+  });
+
+  const vram = { kind: "vram" as const, deviceTotalMib: 8192, deviceFreeMib: 8192, ramTotalMib: 32768, ramAvailableMib: 20000, vramUnknown: false, measured: false };
+  const gpu = (name: string, vendor: string | null, maxBufferMib: number | null) => ({ name, vendor, architecture: null, unified: false, noGpu: false, maxBufferMib, detectedAt: 0 });
+  it("uses WebGPU's buffer limit on AMD and Intel", () => {
+    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", 2048)).maxTensorMib).toBe(2048);
+    expect(withTensorLimit(vram, gpu("Intel(R) Arc(TM) A770 Graphics", null, 4096)).maxTensorMib).toBe(4096);
+  });
+  it("skips NVIDIA, unknown limits and non-dedicated memory", () => {
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 4090", null, 2048)).maxTensorMib).toBeUndefined();
+    expect(withTensorLimit(vram, gpu("AMD Radeon RX 6600 XT", "amd", null)).maxTensorMib).toBeUndefined();
+    expect(withTensorLimit({ ...vram, kind: "unified" }, gpu("AMD Radeon Graphics", "amd", 2048)).maxTensorMib).toBeUndefined();
+  });
+  it("does not guess pooled sparse attention's path from the card", () => {
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce RTX 3080", null, null)).pooledAttention).toBeUndefined();
+    expect(withTensorLimit(vram, gpu("NVIDIA GeForce MX150", null, null)).pooledAttention).toBeUndefined();
+  });
+});
+
+describe("memoryPicture: pooled sparse attention from the worker", () => {
+  const ram = { totalMib: 32768, availableMib: 20000 };
+  const card: GpuInfo = { name: "NVIDIA GeForce RTX 3080", vendor: "nvidia", architecture: "ampere", unified: false, noGpu: false, vramMib: 10240, detectedAt: 0 };
+  const helper = (kvRows: HelperGpu["kvRows"]) =>
+    ({ name: "NVIDIA GeForce RTX 3080", vendor: "NVIDIA", integrated: false, dedicatedTotalMib: 10240, dedicatedUsedMib: 500, sharedTotalMib: null, sharedUsedMib: null, kvRows }) as HelperGpu;
+  it("follows llama.cpp's answer through the helper", () => {
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "cuda", kvRows: true })).pooledAttention).toBe("kv_rows");
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "cuda", kvRows: false })).pooledAttention).toBe("cuda_mask");
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper({ build: "b13171", backend: "vulkan", kvRows: false })).pooledAttention).toBeUndefined();
+  });
+  it("keeps the default without the worker's answer", () => {
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS, helper(null)).pooledAttention).toBeUndefined();
+    expect(memoryPicture(card, ram, DEFAULT_SETTINGS).pooledAttention).toBeUndefined();
+  });
+});
+
+describe("memoryPicture: Metal flash-attention copy", () => {
+  const ram = { totalMib: 32768, availableMib: 20000 };
+  const apple: GpuInfo = { name: "Apple M1 Pro", vendor: "apple", architecture: "metal-3", unified: true, noGpu: false, vramMib: null, detectedAt: 0 };
+  const amd: GpuInfo = { name: "AMD Radeon RX 6600 XT", vendor: "amd", architecture: "rdna-2", unified: false, noGpu: false, vramMib: 8146, detectedAt: 0 };
+  it("is set on Apple and nowhere else", () => {
+    expect(memoryPicture(apple, ram, DEFAULT_SETTINGS).faKvF16).toBe(true);
+    expect(memoryPicture(amd, ram, DEFAULT_SETTINGS).faKvF16).toBeUndefined();
   });
 });

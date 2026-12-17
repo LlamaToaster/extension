@@ -21,6 +21,7 @@ import type { HfHardwareItem } from "../src/hfProfile";
 
 import { oauthHandleRedirectIfPresent, oauthLoginUrl } from "@huggingface/hub";
 import { applyTheme, readTheme, saveTheme, type Theme } from "../src/theme";
+import { rateLimitError } from "../src/rateLimit";
 
 type MemType = "auto" | "vram" | "unified" | "cpu";
 
@@ -105,6 +106,8 @@ function gpuInfo(): GpuInfo {
     architecture: null,
     unified: looksUnified(name, null),
     noGpu: !forced && (name == null || (name === detectedGpu?.name && detectedGpu.noGpu)),
+    // WebGPU's buffer limit, as in the extension: larger tensors stay in RAM on AMD and Intel cards.
+    maxBufferMib: name === detectedGpu?.name ? detectedGpu?.maxBufferMib : null,
     detectedAt: Date.now(),
   };
 }
@@ -303,16 +306,21 @@ interface FitView {
   noFit?: boolean;
 }
 
+/** The "not checked yet" mark in this theme's colours: a faint outline, a stronger question mark. */
+function uncheckedMark(): string {
+  return readTheme() === "dark" ? uncheckedSvg(14, "#ab9f8d", "#d2c8b9") : uncheckedSvg(14, "#8a7d6a", "#6b5f50");
+}
+
 function chipFit(repo: string, chip: HfQuantChip): FitView {
   const f = chipFits.get(fitKey(repo, chip.file));
-  if (!f) return { mark: uncheckedSvg(14), headline: "Reading the header…", lines: [] };
-  if (f.error || !f.facts) return { mark: uncheckedSvg(14), headline: f.error ?? "Unreadable header", lines: [] };
+  if (!f) return { mark: uncheckedMark(), headline: "Reading the header…", lines: [] };
+  if (f.error || !f.facts) return { mark: uncheckedMark(), headline: f.error ?? "Unreadable header", lines: [] };
   const mem = machine();
-  if (mem.vramUnknown) return { mark: uncheckedSvg(14), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
+  if (mem.vramUnknown) return { mark: uncheckedMark(), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
   const s = settings();
   const a = evaluateFit(f.facts, mem, s, deviceBudget(mem, s, null));
   return {
-    mark: a.grade != null ? gradeSvg(a.scale, a.grade, { px: 14, dark: readTheme() === "dark" }) : uncheckedSvg(14),
+    mark: a.grade != null ? gradeSvg(a.scale, a.grade, { px: 14, dark: readTheme() === "dark" }) : uncheckedMark(),
     headline: a.headline,
     lines: a.details,
     facts: f.facts,
@@ -711,6 +719,7 @@ async function loadHf(user: string, apply: boolean) {
   try {
     const res = await fetch(`https://huggingface.co/api/users/${encodeURIComponent(name)}/overview`, { credentials: "omit" });
     if (res.status === 404) throw new Error("No such Hugging Face user.");
+    if (res.status === 429) throw new Error(rateLimitError(res.headers));
     if (!res.ok) throw new Error(`Hugging Face API: HTTP ${res.status}`);
     const body = (await res.json()) as { hardwareItems?: unknown };
     hfItems = (Array.isArray(body.hardwareItems) ? (body.hardwareItems as HfHardwareItem[]) : []).filter((i) => Array.isArray(i?.sku));

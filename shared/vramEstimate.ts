@@ -22,6 +22,8 @@
 // below and by every client call site, none of which may import from
 // worker/.
 export interface TensorLayerBreakdown {
+  // The file has its own output.weight. Absent on rows read before it existed.
+  own_head?: boolean;
   // Bytes per transformer block (blk.N.*), index-aligned to block index N,
   // EXCLUDING any MoE expert tensors that block holds -- length n_layer.
   dense: number[];
@@ -76,6 +78,15 @@ export interface TensorLayerBreakdown {
   // GPU, and only the rows the context touches are resident in RAM. Absent on
   // older rows.
   row_tables?: number;
+  // Every weight tensor over 1 GiB: [block, bytes, 1 if a routed expert
+  // tensor], block -1 for the output head. A device whose largest buffer is
+  // smaller (Vulkan maxBufferSize: 2 GiB on AMD's Windows driver) cannot run
+  // ops on them, so llama.cpp keeps them in RAM (CPU or CPU_REPACK).
+  large_tensors?: number[][];
+  // Every block / output weight in a ternary type (TQ1_0, TQ2_0), same shape
+  // as large_tensors. CUDA and ROCm cannot run them, so llama.cpp keeps them
+  // on the CPU there; Vulkan, Metal and SYCL run them on the GPU.
+  ternary_tensors?: number[][];
   // True when llama.cpp reads row_tables lazily (TENSOR_READ_LAZY: a few rows
   // per token from the map). Absent: it loads the whole table (Gemma-3n), so
   // all of it is resident in RAM.
@@ -83,6 +94,19 @@ export interface TensorLayerBreakdown {
   // What the row tables are, from their shape: "ple" (one row per token,
   // Gemma's per-layer embeddings) or "engram" (n-gram hash buckets).
   row_tables_kind?: "ple" | "engram";
+  // Per block (dense / routed experts) and for the output layer: bytes of
+  // matmul weights stored with their own weight-scale tensor ("X.weight" +
+  // "X.scale"; every NVFP4 weight has one), scale included. llama.cpp's
+  // Vulkan backend (b12849) refuses any matmul whose weight has a scale
+  // (ggml_backend_vk_device_supports_op: `if (ggml_get_src_scale(op, 0))
+  // return false`), so the loader keeps these weights in ordinary RAM whatever
+  // -ngl / -ot say. Measured: Inkling-2-Mini's NVFP4 experts of blocks 0-19,
+  // 10935 MiB, were the "CPU model buffer" of every Vulkan load, -ngl 999
+  // included; ROCm put them on the card. shared/fitSimulate.ts applies it.
+  // Present only on files that have such weights.
+  scaled_dense?: number[];
+  scaled_moe?: number[];
+  scaled_output?: number;
 }
 
 // Which layers really keep a per-token KV cache, and how big each is, read
@@ -123,10 +147,21 @@ export interface KvLayout {
   // reads only the selected blocks, so its mask covers ctx / indexer_pool
   // cells, and the indexer's block scores are the context-dependent stage.
   indexer_pool?: number;
+  // Lightning-indexer graphs (DSA family): compute-buffer bytes per
+  // (context cell, ubatch token), mask included (shared/gguf.ts).
+  indexer_bpp?: number;
+  indexer_base?: number;
   // No per-token cache at all (non-causal / embedding / classifier models):
   // llama.cpp allocates neither KV nor recurrent state, and computes no
   // full-vocabulary logits.
   no_cache?: boolean;
+  // A cacheless model that still computes full-vocabulary logits for one
+  // ubatch (LFM3's non-causal decision graph).
+  no_cache_logits?: boolean;
+  // A cacheless model that computes no logits but still loads its tied output
+  // head on the GPU (gemma-embedding: llama.cpp b13171 puts the 204 MiB
+  // embedding copy beside the blocks).
+  no_cache_head?: boolean;
 }
 
 // llama.cpp's default n_ubatch -- the logits buffer is sized for one ubatch.
@@ -158,7 +193,11 @@ export function isKvLayout(value: unknown): value is KvLayout {
     (v.kinds === undefined || (typeof v.kinds === "string" && v.kinds.length <= 4096 && /^[fsrn]*$/.test(v.kinds))) &&
     (v.full_max === undefined || num(v.full_max)) &&
     (v.indexer_pool === undefined || num(v.indexer_pool)) &&
-    (v.no_cache === undefined || typeof v.no_cache === "boolean")
+    (v.indexer_bpp === undefined || num(v.indexer_bpp)) &&
+    (v.indexer_base === undefined || num(v.indexer_base)) &&
+    (v.no_cache === undefined || typeof v.no_cache === "boolean") &&
+    (v.no_cache_logits === undefined || typeof v.no_cache_logits === "boolean") &&
+    (v.no_cache_head === undefined || typeof v.no_cache_head === "boolean")
   );
 }
 
@@ -249,7 +288,9 @@ export function placeWeightBytes(
 // token_embd as the output matrix, so `output` holds only the tiny
 // output_norm while `embed` is the whole vocab matrix.
 export function hasTiedOutput(b: TensorLayerBreakdown): boolean {
-  return b.embed > 0 && b.output < b.embed * 0.1;
+  // A file with its own output.weight uses it, however small the head is
+  // (Qwen3-TTS: a 3 072-row codec head beside a 155 008-row embedding).
+  return !b.own_head && b.embed > 0 && b.output < b.embed * 0.1;
 }
 
 // Where llama.cpp really puts the weights, checked against its own per-device
@@ -485,23 +526,30 @@ export function estimateResidentGpuLayers(input: ResidentGpuLayersInput): number
 // of a flat file-size-per-layer average compared against an OS-level VRAM
 // sample (vulnerable to other processes, driver-counter timing, and the
 // unverified nvidia-smi pid-matching in worker/src/vram.ts), this divides
-// llama.cpp's own reported GPU-vs-CPU buffer split proportionally across the
-// claimed layers -- ground truth about which backend the allocator actually
-// used, straight from the process that made the decision. Still an estimate
+// llama.cpp's own reported GPU-vs-CPU buffer split proportionally across ALL
+// the model's layers, then caps at the claim -- ground truth about which
+// backend the allocator actually used, straight from the process that made the decision. Still an estimate
 // (individual layers aren't equally sized, and a MoE model's real per-layer
 // footprint varies with how many experts loaded -- same caveat
 // estimateVramNeededMib documents), just a better-informed one. Null when
 // there's nothing to divide (no claim, or llama.cpp reported zero bytes on
 // every backend, which parseModelBufferSizes already turns into null rather
 // than a real ModelBufferSizes for the caller to reach here with).
+//
+// The share is taken of totalModelLayers, not claimedNgl: the CPU bytes hold
+// the layers -ngl deliberately left on the CPU as well as any that fell back,
+// so on a 10/31 partial offload a 1:2 GPU:CPU split means ~10 layers resident,
+// not ~3. The input embeddings always sit in a CPU buffer, so a full offload
+// can read one layer short.
 export function estimateResidentGpuLayersFromBufferSizes(
   claimedNgl: number,
+  totalModelLayers: number,
   gpuMib: number,
   cpuMib: number
 ): number | null {
   const totalMib = gpuMib + cpuMib;
-  if (claimedNgl <= 0 || totalMib <= 0) return null;
-  const layers = Math.round((claimedNgl * gpuMib) / totalMib);
+  if (claimedNgl <= 0 || totalModelLayers <= 0 || totalMib <= 0) return null;
+  const layers = Math.round((totalModelLayers * gpuMib) / totalMib);
   return Math.max(0, Math.min(claimedNgl, layers));
 }
 

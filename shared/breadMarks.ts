@@ -140,8 +140,10 @@ export function gradeSvg(scale: FitScale, grade: FitGrade, opts: StackOptions): 
   return stackSvg(stackShades(scale, grade), opts);
 }
 
-/** Not checked yet: a faint slice outline with a large question mark. */
-export function uncheckedSvg(px: number, color = "#9ca3af", markColor = "#6b7280"): string {
+/** Not checked yet: a faint slice outline with a large question mark, set a little
+ * above the middle so it sits in the slice's visual centre (the crown is wider
+ * than the base). `markColor` defaults to `color`. */
+export function uncheckedSvg(px: number, color = "#ab9f8d", markColor = color): string {
   const w = round((px * 12.6) / 14.6);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.3 0 12.6 14.6" height="${px}" width="${w}" aria-hidden="true" focusable="false" style="display:block"><path d="${SLICE}" fill="none" stroke="${color}" stroke-opacity=".55" stroke-width="1" stroke-linejoin="round"/><text x="6" y="11.7" font-size="10.6" font-weight="800" text-anchor="middle" fill="${markColor}" font-family="system-ui, sans-serif">?</text></svg>`;
 }
