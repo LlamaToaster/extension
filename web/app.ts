@@ -555,7 +555,7 @@ function render() {
   $("ctxValue").textContent = ctxLabel(prefs.ctx);
   renderRepos();
   setHtml($("legend"), fitGrades(scale)
-    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
+    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g)}</span>`)
     .join(""));
 }
 

@@ -48,15 +48,16 @@ function expectColumnsAddUp(t: FitTable) {
 }
 
 describe("verdicts", () => {
-  it("names the context only when the model fits at it but not at its maximum", () => {
-    expect(verdictLabel("gpu", 5, 131072)).toBe("Full GPU offload");
-    expect(verdictLabel("gpu", 4, 131072)).toBe("Full GPU offload · 128k");
-    expect(verdictLabel("gpu", 3, 131072)).toBe("Full GPU offload · experts in RAM");
-    expect(verdictLabel("gpu", 2, 131072)).toBe("Partial GPU offload");
-    expect(verdictLabel("gpu", 1, 131072)).toBe("Partial GPU offload");
-    expect(verdictLabel("ram", 2, 131072)).toBe("Fits in memory");
-    expect(verdictLabel("ram", 1, 131072)).toBe("Fits in memory · 128k");
-    expect(verdictLabel("gpu", 0, 131072)).toBe("Not enough memory");
+  it("names the verdict of each grade, the same on every scale that has it", () => {
+    expect(verdictLabel("gpu", 4)).toBe("Full GPU offload");
+    expect(verdictLabel("unified", 4)).toBe("Full GPU offload");
+    expect(verdictLabel("gpu", 3)).toBe("Full GPU offload · experts in RAM");
+    expect(verdictLabel("gpu", 2)).toBe("Partial GPU offload");
+    expect(verdictLabel("gpu", 1)).toBe("Partial GPU offload");
+    expect(verdictLabel("unified", 2)).toBe("Partial GPU offload");
+    expect(verdictLabel("ddr", 2)).toBe("Fits in memory");
+    expect(verdictLabel("cpu", 2)).toBe("Fits in memory");
+    expect(verdictLabel("gpu", 0)).toBe("Not enough memory");
   });
 });
 

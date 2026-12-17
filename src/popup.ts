@@ -111,7 +111,7 @@ function renderLegend(mem: MemoryPicture) {
   const dark = readTheme() === "dark";
   // Built from constants in shared/breadMarks.ts and shared/fitGrade.ts.
   setHtml($("fitLegend"), fitGrades(scale)
-    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
+    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark })}</span><span>${fitGradeLegendLabel(scale, g)}</span>`)
     .join(""));
 }
 

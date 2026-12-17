@@ -7,7 +7,7 @@ import { blockCaches, simulateFit, type FitSimPoint } from "../shared/fitSimulat
 import { fitLevel, type FitLevel, type FitMemory } from "../shared/fitLevel";
 import { KV_TYPE_UNITS, type FitPoint } from "../shared/fitParams";
 import { FIT_MARKS } from "../shared/fitLevel";
-import { ctxShort, fitGrade, type FitGrade, type FitScale } from "../shared/fitGrade";
+import { fitGrade, type FitGrade, type FitScale } from "../shared/fitGrade";
 import type { ModelFacts } from "./hfHeader";
 import { mtpNote, transformerLayers } from "./layers";
 import type { MemoryPicture } from "./hardware";
@@ -136,8 +136,8 @@ function ramBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | nu
 
 /** Which bread scale this machine grades on. */
 export function memoryScale(mem: MemoryPicture): FitScale {
-  if (mem.kind === "cpu") return "ram";
-  if (mem.kind === "unified" && !mem.fastUnified) return "ram";
+  if (mem.kind === "cpu") return "cpu";
+  if (mem.kind === "unified") return mem.fastUnified ? "unified" : "ddr";
   return "gpu";
 }
 
@@ -184,17 +184,10 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   if (!first) return { level: null, grade: null, scale, mark: "⚠️", verdict: "The check could not finish", headline: "The check could not finish", details: [], table: null, ctx, ctxCapped, sim: null };
   const { sim, level } = first;
 
-  // Grades 5 and 2 need the maximum context to fit as fully as this one.
-  const full = (l: FitLevel | null) => (scale === "ram" ? l != null && l !== "no_fit" : l === "fits");
-  let fitsAtTrained = false;
-  if (full(level)) {
-    if (!facts.trainedCtx || facts.trainedCtx <= ctx) fitsAtTrained = !!facts.trainedCtx;
-    else fitsAtTrained = full(at(facts.trainedCtx)?.level ?? null);
-  }
-  const grade = fitGrade({ level, point: sim, scale, fitsAtTrained });
+  const grade = fitGrade({ level, point: sim, scale });
 
   const table = fitTable(facts, mem, budget, sim, ctx, freeMib);
-  const verdict = grade != null ? verdictLabel(scale, grade, ctx) : "The check could not finish";
+  const verdict = grade != null ? verdictLabel(scale, grade) : "The check could not finish";
 
   return {
     level,
@@ -203,7 +196,7 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
     mark: level ? FIT_MARKS[level] : "⚠️",
     verdict,
     // The one-line hover text keeps the layer count of a partial offload (the table has it otherwise).
-    headline: verdict + (scale === "gpu" && (grade === 1 || grade === 2) ? ` · ${sim.layers_gpu} of ${sim.layers_total} layers` : "") + mtpNote(facts),
+    headline: verdict + ((scale === "gpu" || scale === "unified") && (grade === 1 || grade === 2) && sim.layers_gpu < sim.layers_total ? ` · ${sim.layers_gpu} of ${sim.layers_total} layers` : "") + mtpNote(facts),
     details: tableLines(table),
     table,
     ctx,
@@ -212,13 +205,11 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   };
 }
 
-/** The verdict for a bread grade. The context is named only when the model
- * fits at it but not at its maximum. */
-export function verdictLabel(scale: FitScale, grade: FitGrade, ctx: number): string {
+/** The verdict for a bread grade. */
+export function verdictLabel(scale: FitScale, grade: FitGrade): string {
   if (grade === 0) return "Not enough memory";
-  if (scale === "ram") return grade === 2 ? "Fits in memory" : `Fits in memory · ${ctxShort(ctx)}`;
-  if (grade === 5) return "Full GPU offload";
-  if (grade === 4) return `Full GPU offload · ${ctxShort(ctx)}`;
+  if (scale === "ddr" || scale === "cpu") return "Fits in memory";
+  if (grade === 4) return "Full GPU offload";
   if (grade === 3) return "Full GPU offload · experts in RAM";
   return "Partial GPU offload";
 }

@@ -51,7 +51,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -73,7 +73,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -95,7 +95,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -117,7 +117,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -139,7 +139,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -161,7 +161,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -249,7 +249,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -271,7 +271,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -293,7 +293,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -362,7 +362,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -384,7 +384,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -406,7 +406,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 131072,
@@ -428,7 +428,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -450,7 +450,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -472,7 +472,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 131072,
@@ -560,7 +560,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -582,7 +582,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -604,7 +604,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 131072,
@@ -673,7 +673,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -695,7 +695,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -717,7 +717,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -739,7 +739,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -761,7 +761,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -783,7 +783,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -871,7 +871,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -893,7 +893,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -915,7 +915,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 32768,
@@ -984,7 +984,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1006,7 +1006,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -1028,7 +1028,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 128000,
@@ -1050,7 +1050,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1072,7 +1072,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -1094,7 +1094,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 128000,
@@ -1182,7 +1182,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1204,7 +1204,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -1226,7 +1226,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 128000,
@@ -1361,7 +1361,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1383,7 +1383,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -1405,7 +1405,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -1493,7 +1493,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1515,7 +1515,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -1537,7 +1537,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 40960,
@@ -1672,7 +1672,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1694,7 +1694,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -1716,7 +1716,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 131072,
@@ -1804,7 +1804,7 @@
           "ctx": 4096,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 4096,
@@ -1826,7 +1826,7 @@
           "ctx": 65536,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 65536,
@@ -1848,7 +1848,7 @@
           "ctx": 1048576,
           "expect": {
             "level": "fits",
-            "grade": 5,
+            "grade": 4,
             "mark": "✅✅",
             "headline": "Full GPU offload · no MTP head",
             "ctx": 131072,
@@ -2115,9 +2115,9 @@
           "ctx": 4096,
           "expect": {
             "level": "partial",
-            "grade": 3,
+            "grade": 2,
             "mark": "✅",
-            "headline": "Full GPU offload · experts in RAM · no MTP head",
+            "headline": "Partial GPU offload · no MTP head",
             "ctx": 4096,
             "ctxCapped": false,
             "sim": {
@@ -2137,9 +2137,9 @@
           "ctx": 65536,
           "expect": {
             "level": "partial",
-            "grade": 3,
+            "grade": 2,
             "mark": "✅",
-            "headline": "Full GPU offload · experts in RAM · no MTP head",
+            "headline": "Partial GPU offload · no MTP head",
             "ctx": 65536,
             "ctxCapped": false,
             "sim": {
@@ -2159,9 +2159,9 @@
           "ctx": 1048576,
           "expect": {
             "level": "partial",
-            "grade": 3,
+            "grade": 2,
             "mark": "✅",
-            "headline": "Full GPU offload · experts in RAM · no MTP head",
+            "headline": "Partial GPU offload · no MTP head",
             "ctx": 131072,
             "ctxCapped": true,
             "sim": {

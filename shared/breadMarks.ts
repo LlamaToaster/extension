@@ -53,22 +53,21 @@ export function isBreadMarkStyle(v: unknown): v is BreadMarkStyle {
   );
 }
 
-/** 1..4 pale to deep, 5 golden (set apart by saturation), 0 burnt. */
-export type Shade = 0 | 1 | 2 | 3 | 4 | 5;
+/** 1..3 pale to toasted, 4 golden (set apart by saturation), 0 burnt. */
+export type Shade = 0 | 1 | 2 | 3 | 4;
 
 const SLICE =
   "M2,13 L2,6.4 C0.4,5.8 0.3,1.2 6,1.2 C11.7,1.2 11.6,5.8 10,6.4 L10,13 Q10,13.7 9.3,13.7 L2.7,13.7 Q2,13.7 2,13 Z";
 
 const SHADES: Record<Shade, { fill: string; crust: string }> = {
-  1: { fill: "#F7EACB", crust: "#C9A469" },
-  2: { fill: "#F1D9A2", crust: "#BC8F4C" },
-  3: { fill: "#E8C281", crust: "#AA7A3A" },
-  4: { fill: "#DDAA62", crust: "#9C6A2C" },
-  5: { fill: "#F0A21E", crust: "#9A5A0C" },
+  1: { fill: "#FBF3DF", crust: "#D4B880" },
+  2: { fill: "#EDD29B", crust: "#BE9450" },
+  3: { fill: "#DBA457", crust: "#A06C2A" },
+  4: { fill: "#F39A0E", crust: "#9A5A0C" },
   0: { fill: "#2A1C14", crust: "#B8865E" },
 };
-const DARK_CRUST: Partial<Record<Shade, string>> = { 1: "#6E5130", 2: "#74532B", 3: "#755027" };
-const DARK_SCALE: Partial<Record<Shade, number>> = { 1: 0.9, 2: 0.93, 3: 0.96, 4: 0.98 };
+const DARK_CRUST: Partial<Record<Shade, string>> = { 1: "#6E5130", 2: "#74532B", 3: "#7B5224" };
+const DARK_SCALE: Partial<Record<Shade, number>> = { 1: 0.9, 2: 0.94, 3: 0.97 };
 
 function slice(x: number, s: Shade, style: BreadMarkStyle, dark: boolean): string {
   const c = SHADES[s];
@@ -78,12 +77,13 @@ function slice(x: number, s: Shade, style: BreadMarkStyle, dark: boolean): strin
   const width = crustFix ? 1.6 : 1.25;
   const sc = shrink !== 1 ? ` translate(6,7.8) scale(${shrink}) translate(-6,-7.8)` : "";
   let extra = "";
-  if (s === 5 && style.golden === "shine") {
+  if (s === 4 && style.golden === "shine") {
     extra = `<path d="M3.4,4.2 Q4.4,2.7 6.6,2.6" fill="none" stroke="#FFF6D8" stroke-width="1" stroke-linecap="round"/>`;
-  } else if (s === 5 && style.golden === "butter") {
+  } else if (s === 4 && style.golden === "butter") {
     extra = `<rect x="4.1" y="6.3" width="3.8" height="3.2" rx=".6" fill="#FFF4B8" stroke="#D9B648" stroke-width=".5"/>`;
   } else if (s === 0) {
-    extra = `<path d="M3.6,4.6 L5.6,6.6 L4.6,8.8 M8.4,7.6 L7.2,10.4 L8,12" fill="none" stroke="#E3A672" stroke-width=".85" stroke-linecap="round" stroke-linejoin="round"/>`;
+    // Doesn't fit: a light cross on the burnt slice (reads like ✖️).
+    extra = `<path d="M3.2,5.8 L8.8,11.4 M8.8,5.8 L3.2,11.4" fill="none" stroke="#F4EFE6" stroke-width="1.7" stroke-linecap="round"/>`;
   }
   return `<g transform="translate(${round(x)},0)${sc}"><path d="${SLICE}" fill="${c.fill}" stroke="${crust}" stroke-width="${width}" stroke-linejoin="round"/>${extra}</g>`;
 }
@@ -113,8 +113,14 @@ export interface StackOptions {
 /** The slices of a stack, back to top. */
 export function stackShades(scale: FitScale, grade: FitGrade): Shade[] {
   if (grade === 0) return [0];
-  if (scale === "ram") return grade >= 2 ? [4, 5] : [4];
-  return ([1, 2, 3, 4, 5] as Shade[]).slice(0, grade);
+  // Each machine class has its own marks, told apart at a glance:
+  //   unified  golden over slice 2 (all on the GPU), slice 2 alone (partial)
+  //   ddr      one golden slice
+  //   cpu      one slice 3
+  if (scale === "unified") return grade >= 4 ? [2, 4] : [2];
+  if (scale === "ddr") return [4];
+  if (scale === "cpu") return [3];
+  return ([1, 2, 3, 4] as Shade[]).slice(0, grade);
 }
 
 export function stackSvg(shades: Shade[], opts: StackOptions): string {
@@ -134,8 +140,8 @@ export function gradeSvg(scale: FitScale, grade: FitGrade, opts: StackOptions): 
   return stackSvg(stackShades(scale, grade), opts);
 }
 
-/** Not checked yet: a dashed slice with a question mark. */
-export function uncheckedSvg(px: number, color = "#ab9f8d"): string {
+/** Not checked yet: a faint slice outline with a large question mark. */
+export function uncheckedSvg(px: number, color = "#9ca3af", markColor = "#6b7280"): string {
   const w = round((px * 12.6) / 14.6);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.3 0 12.6 14.6" height="${px}" width="${w}" aria-hidden="true" focusable="false" style="display:block"><path d="${SLICE}" fill="none" stroke="${color}" stroke-width="1.1" stroke-dasharray="1.6 1.2" stroke-linejoin="round"/><text x="6" y="11.4" font-size="8" font-weight="700" text-anchor="middle" fill="${color}" font-family="system-ui, sans-serif">?</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.3 0 12.6 14.6" height="${px}" width="${w}" aria-hidden="true" focusable="false" style="display:block"><path d="${SLICE}" fill="none" stroke="${color}" stroke-opacity=".55" stroke-width="1" stroke-linejoin="round"/><text x="6" y="11.7" font-size="10.6" font-weight="800" text-anchor="middle" fill="${markColor}" font-family="system-ui, sans-serif">?</text></svg>`;
 }
