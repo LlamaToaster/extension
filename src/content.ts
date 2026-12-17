@@ -15,7 +15,7 @@ import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
 import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
-import { mapChipFiles } from "./fileMap";
+import { mapChipFiles, mapChipsBySize } from "./fileMap";
 import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
@@ -74,6 +74,8 @@ function ask<T>(msg: Record<string, unknown>, progress?: (p: any) => void): Prom
 
 interface Chip {
   label: string;
+  /** The size Hugging Face prints on the chip (GB, 1e9), to tell same-named files apart. */
+  gb: number | null;
   button: HTMLElement;
   mark: HTMLSpanElement;
   file: string | null;
@@ -154,6 +156,12 @@ function findChipButtons(): HTMLElement[] {
 const AUX_BADGES = new Set([...HF_AUX_LABELS, "mmproj", "imatrix"].map((l) => l.toLowerCase()));
 function isAuxiliaryChip(btn: HTMLElement): boolean {
   return [...btn.querySelectorAll("span")].some((s) => AUX_BADGES.has((s.textContent ?? "").trim().toLowerCase()));
+}
+
+function chipGb(btn: HTMLElement): number | null {
+  const m = /(\d+(?:\.\d+)?)\s*(KB|MB|GB|TB)/i.exec(btn.textContent ?? "");
+  if (!m) return null;
+  return Number(m[1]) * ({ kb: 1e-6, mb: 1e-3, gb: 1, tb: 1e3 } as Record<string, number>)[m[2].toLowerCase()];
 }
 
 function chipLabel(btn: HTMLElement): string {
@@ -561,14 +569,15 @@ async function mapChips(p: PageState): Promise<boolean> {
   const listing = await repoListing(p);
   p.sha = listing.sha;
   const { models, drafts } = mapChipFiles(p.chips.map((c) => c.label), listing.files);
-  for (const c of p.chips) {
-    c.file = models.get(c.label) ?? null;
+  const bySize = mapChipsBySize(p.chips.map((c) => ({ label: c.label, gb: c.gb })), listing.files);
+  p.chips.forEach((c, i) => {
+    c.file = bySize[i] ?? models.get(c.label) ?? null;
     const tag = c.file ? undefined : drafts.get(c.label);
-    if (!tag) continue;
+    if (!tag) return;
     c.state = "skipped";
     badgeChip(c, tag);
     renderChip(c);
-  }
+  });
   return true;
 }
 
@@ -726,7 +735,7 @@ function scan() {
   // New chips (HF re-renders, "show more"): mark them too.
   for (const b of buttons) {
     if (page.chips.some((c) => c.button === b)) continue;
-    const chip: Chip = { label: chipLabel(b), button: b, mark: document.createElement("span"), file: null, state: "idle", facts: null, answer: null, error: null, progress: null };
+    const chip: Chip = { label: chipLabel(b), gb: chipGb(b), button: b, mark: document.createElement("span"), file: null, state: "idle", facts: null, answer: null, error: null, progress: null };
     page.chips.push(chip);
     added = true;
   }
