@@ -513,23 +513,36 @@ function paintSlider(info: ModelInfo) {
   info.value.textContent = `${ctxLabel(ctx)} tokens${info.maxCtx && settings.ctx > info.maxCtx ? " (model maximum)" : ""}`;
 }
 
-/** Turn the dial while reading; when done it finishes its turn and stops where it started. */
-function setSpinning(on: boolean) {
+/** Turn the dial while reading; when done it finishes its turn and stops where it started.
+ *  `fire`: the check found something, so the dial makes one more turn while the flames
+ *  rise out of the slot (content.css); they stay until the next check starts. */
+function setSpinning(on: boolean, fire = false) {
   const bar = page?.bar;
   if (!bar) return;
   const gen = ++bar.spinGen;
   const btn = bar.button;
   if (on) {
+    btn.classList.remove("lt-fire", "lt-fire-turn");
     btn.classList.add("lt-spin");
     btn.setAttribute("aria-busy", "true");
     return;
   }
   btn.removeAttribute("aria-busy");
-  if (!btn.classList.contains("lt-spin")) return;
-  const stop = () => {
-    if (bar.spinGen === gen) btn.classList.remove("lt-spin");
+  const knob = btn.querySelector(".lt-knob");
+  const ignite = () => {
+    if (bar.spinGen !== gen || !fire || btn.classList.contains("lt-fire")) return;
+    btn.classList.add("lt-fire", "lt-fire-turn");
+    knob?.addEventListener("animationend", () => btn.classList.remove("lt-fire-turn"), { once: true });
   };
-  btn.querySelector(".lt-knob")?.addEventListener("animationiteration", stop, { once: true });
+  if (!btn.classList.contains("lt-spin")) return ignite();
+  let done = false;
+  const stop = () => {
+    if (done || bar.spinGen !== gen) return;
+    done = true;
+    btn.classList.remove("lt-spin");
+    ignite();
+  };
+  knob?.addEventListener("animationiteration", stop, { once: true });
   setTimeout(stop, 1600); // reduced motion or a hidden tab: no iteration event
 }
 
@@ -619,9 +632,10 @@ async function calculate(cacheOnly = false) {
     p.inUseAtStartMib = deviceInUseMib(atStart);
     p.ramInUseAtStartMib = ramInUseMib(atStart);
     if (queue.length) await mapChips(p);
-    // Two headers at a time: quick, and gentle on Hugging Face. A file's
-    // header never changes for a revision, so it is read only once.
-    const workers = Array.from({ length: 2 }, async () => {
+    // Four headers at a time: a header read is limited by the download speed of
+    // one stream, so more streams finish a big repo sooner (6 and 8 were barely
+    // faster). A file's header never changes for a revision, so it is read once.
+    const workers = Array.from({ length: 4 }, async () => {
       for (let c = queue.shift(); c; c = queue.shift()) {
         if (page !== p) return;
         await runChip(p, c, false, cacheOnly);
@@ -644,9 +658,10 @@ async function calculate(cacheOnly = false) {
   } finally {
     p.running = false;
     if (page === p) {
-      if (!cacheOnly) setSpinning(false);
-      // A restore that found earlier results counts as a check done.
-      if (cacheOnly && p.chips.some((c) => c.facts)) p.armed = true;
+      const found = p.chips.some((c) => c.facts);
+      // A restore that found earlier results counts as a check done: the toaster lights up too.
+      if (!cacheOnly || found) setSpinning(false, found);
+      if (cacheOnly && found) p.armed = true;
       p.ready = true;
       reevaluate();
       // Chips that appeared while we were reading ("show more", re-renders).
