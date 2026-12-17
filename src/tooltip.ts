@@ -33,7 +33,7 @@ export function tipTable(doc: Document, verdict: string, t: FitTable): HTMLEleme
   const root = el(doc, "div", "lt-tip-detail");
   root.append(el(doc, "div", "lt-tip-verdict", verdict));
   const facts = el(doc, "div", "lt-tip-facts");
-  for (const [k, v] of [["Model", t.model], ["Context", t.context]]) facts.append(el(doc, "span", "lt-tip-k", k), el(doc, "span", undefined, v));
+  for (const [k, v] of [["Model", t.model], ["Context", t.context], ...(t.notes ?? [])]) facts.append(el(doc, "span", "lt-tip-k", k), el(doc, "span", undefined, v));
   root.append(facts);
 
   const table = el(doc, "table", "lt-tip-table");

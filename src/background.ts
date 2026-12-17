@@ -32,8 +32,9 @@ chrome.runtime.onInstalled.addListener(() => void applyDock());
 void applyDock();
 
 // Bumped when ModelFacts gained mtpLayers: an entry cached without it would read
-// as "no MTP head" for a quant that keeps one.
-const FACTS_VERSION = 2;
+// as "no MTP head" for a quant that keeps one. 3: the breakdown keeps the MTP
+// head and the engram (per_layer_token_embd) apart from the weights it places.
+const FACTS_VERSION = 3;
 const MAX_CACHED = 400;
 
 interface CachedFacts {

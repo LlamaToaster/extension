@@ -18,7 +18,7 @@
 //   logits      vocab x 512 x f32, plus a copy of the output weight when the
 //               output layer stays on the CPU (op offload runs CPU-resident
 //               matmuls on the GPU from a copied weight);
-//   attention   the KQ mask (512 x ctx f16) + graph scratch;
+//   attention   the KQ mask (512 x ctx f16), on top of the logits stage;
 //   CPU cache   a full-attention block on the CPU: its K/V are copied in,
 //               (largest full layer's K+V + mask) x ctx;
 //   experts     a GPU block whose experts stay on the CPU: its expert tensors
@@ -52,14 +52,28 @@ const ATTENTION_SCRATCH_MIB = 240;
 const NO_CACHE_COMPUTE_MIB = 64;
 // CPU-cache stage scratch, MiB.
 const CPU_CACHE_SCRATCH_MIB = 64;
-// MoE graphs pay more per token in that stage than the copied K/V + mask
-// explain: +2 KiB measured on Gemma-4 26B-A4B, +0..1 KiB on Qwen3.6-35B-A3B
-// (quant-dependent). The larger value, so the fallback errs to fewer layers.
-const MOE_CPU_CACHE_EXTRA_BYTES = 2048;
+// Hybrid MoE graphs (recurrent + attention layers: Qwen3.5/3.6 MoE, Qwen4)
+// pay 1 KiB more per token in that stage than the copied K/V + mask explain;
+// plain MoE does not (MiniCPM5 at 512k: llama-fit 1 060 MiB = K/V + mask).
+// Over 822 models at 100 % of trained context this rule agrees on the layer
+// count for 755 (1 KiB for every MoE: 734) and on the CPU expert blocks for
+// 92 of 97 (62).
+const MOE_CPU_CACHE_EXTRA_BYTES = 1024;
+const INDEXER_BYTES_PER_PAIR = 20;
 // Experts-stage scratch beside the copied expert tensor and the mask, MiB.
 const EXPERT_COPY_SCRATCH_MIB = 120;
 // Host compute buffer beside the mask-sized term, MiB.
 const HOST_COMPUTE_MIB = 16;
+// Resident RAM of a lazily read lookup table (TensorLayerBreakdown.row_tables
+// with row_tables_lazy) per context token: llama.cpp maps it and reads the
+// rows each token needs. A table read whole (Gemma-3n) counts in full.
+// Qwen4-35B-A3B's 10 987 MiB engram, 16k context filled to 15 928 tokens
+// (Vulkan and ROCm, mmap / mmap-lazy / mlock / dio): 323-369 MiB resident,
+// 21-24 KiB a token. mmap+mlock without --lazy-mode locks the whole table;
+// this estimate does not know the load mode.
+const ROW_TABLE_BYTES_PER_TOKEN = 24 * 1024;
+// --lazy-mode auto skips tensors up to this size (llama-model-loader.cpp).
+const LAZY_AUTO_MIN_BYTES = 4 * 1024 * 1024 * 1024;
 
 export interface FitSimInput {
   breakdown: TensorLayerBreakdown;
@@ -74,6 +88,10 @@ export interface FitSimInput {
   /** "fit" (default): llama.cpp --fit's search. "plain": the largest plain
    * -ngl whose device claim is <= free - margin (no expert moves). */
   mode?: "fit" | "plain";
+  /** MTP drafting on (--spec-type draft-mtp): llama.cpp then loads the MTP
+   * blocks (TensorLayerBreakdown.mtp), which sit last, beside the output
+   * layer. Off (default): they are never loaded. */
+  mtp?: boolean;
 }
 
 export interface FitSimPoint {
@@ -87,6 +105,22 @@ export interface FitSimPoint {
   host_used_mib: number;
   kv_mib: number;
   compute_mib: number;
+  /** RAM the per-row lookup table takes (part of host_used_mib): what the
+   * context touches when it is read lazily, all of it otherwise. Absent when
+   * the model has none. */
+  row_tables_mib?: number;
+  /** The table is read from the SSD through mmap (row_tables_mib is 0 then). */
+  row_tables_on_ssd?: boolean;
+  /** OS file cache the context's rows take: reclaimable, not counted in RAM. */
+  row_tables_cache_mib?: number;
+  /** Size of the table on disk. */
+  row_tables_file_mib?: number;
+  /** What the table is, from its shape (TensorLayerBreakdown.row_tables_kind). */
+  row_tables_kind?: "ple" | "engram";
+  /** Size of the MTP head, and whether it is loaded (FitSimInput.mtp; in
+   * dev_used_mib / host_used_mib then). Absent when the model has none. */
+  mtp_mib?: number;
+  mtp_loaded?: boolean;
 }
 
 /** How much of the boundary block (the frontmost of the `movedBlocks`) goes
@@ -157,9 +191,25 @@ type SimModel = {
 };
 
 function buildModel(input: FitSimInput): SimModel | null {
-  const { breakdown: b, layout, ctx } = input;
+  const { layout, ctx } = input;
   const n = input.nLayer;
-  if (n <= 0 || b.dense.length !== n || b.moe.length !== n) return null;
+  if (n <= 0 || input.breakdown.dense.length !== n || input.breakdown.moe.length !== n) return null;
+  // With MTP drafting on, the MTP blocks load as part of the last block.
+  const mtpBytes = input.breakdown.mtp ?? 0;
+  const b: TensorLayerBreakdown = input.mtp && mtpBytes > 0
+    ? { ...input.breakdown, dense: input.breakdown.dense.map((x, i) => (i === n - 1 ? x + mtpBytes : x)) }
+    : input.breakdown;
+  const rowTables = b.row_tables ?? 0;
+  // llama.cpp reads a TENSOR_READ_LAZY table through mmap only when it is
+  // larger than 4 GiB (--lazy-mode auto, the default); a smaller one, or one
+  // of an architecture without the flag, is loaded into RAM whole.
+  // A table read through mmap stays on the SSD: it takes no RAM of its own.
+  // The rows the context touched sit in the OS file cache, which the system
+  // can drop at any time, so they are reported (row_tables_cache_mib) but not
+  // counted against RAM.
+  const rowTablesOnSsd = !!b.row_tables_lazy && rowTables > LAZY_AUTO_MIN_BYTES;
+  const rowTableMib = rowTablesOnSsd ? 0 : rowTables / MIB;
+  const rowTableCacheMib = rowTablesOnSsd ? Math.min(rowTables, ctx * ROW_TABLE_BYTES_PER_TOKEN) / MIB : 0;
   const bK = input.bytesK ?? 2;
   const bV = input.bytesV ?? 2;
   const caches = blockCaches(layout, n, ctx, bK, bV);
@@ -168,13 +218,20 @@ function buildModel(input: FitSimInput): SimModel | null {
   // embedding that lands on the GPU beside it.
   const outputBytes = b.output + (tied ? b.embed : 0);
   const outputWeightMib = (tied ? (b.max_embed ?? b.embed) : (b.max_output ?? b.output)) / MIB;
-  const maskMib = (ctx * UBATCH * 2) / MIB;
+  const pool = layout.indexer_pool ?? 0;
+  const maskMib = (ctx * UBATCH * 2) / Math.max(1, pool) / MIB;
+  // Pooled sparse attention: scoring every block for each ubatch token, about
+  // 20 bytes per (block, token) -- f32 scores, their sort, the pool mask.
+  // Qwen4-35B (kpool 4) at 256k / 384k / 768k / 1M: 640 / 960 / 1920 / 2560
+  // MiB vs llama-fit's 667 / 972 / 1905 / 2521.
+  const indexerStageMib = pool > 0 ? (ctx * UBATCH * INDEXER_BYTES_PER_PAIR) / pool / MIB : 0;
   const logitsMib = (layout.vocab ? (layout.vocab * UBATCH * 4) / MIB : 0) + LOGITS_SCRATCH_MIB;
   const fullMaxBytes = (layout.full_max ?? (layout.full_k + layout.full_v) / Math.max(1, caches.full.filter(Boolean).length)) * Math.max(bK, bV);
   // What the experts stage copies in: the largest expert tensor, or on rows
   // read before max_moe existed, the whole block's experts.
   const expertCopyMib = b.max_moe != null && b.max_moe > 0 ? b.max_moe / MIB + EXPERT_COPY_SCRATCH_MIB : Math.max(0, ...b.moe) / MIB;
   const moeModel = b.moe.some((x) => x > 0);
+  const hybridMoe = moeModel && (layout.kinds ?? "").includes("r");
   const totalWeights = b.dense.reduce((a, x) => a + x, 0) + b.moe.reduce((a, x) => a + x, 0) + b.embed + b.output + b.other;
   const totalCacheMib = caches.bytes.reduce((a, x) => a + x, 0) / MIB;
   const budget = input.freeMib - input.marginMib;
@@ -183,12 +240,35 @@ function buildModel(input: FitSimInput): SimModel | null {
     const from = n - p.blocks;
     if (layout.no_cache) return NO_CACHE_COMPUTE_MIB + (p.output ? 0 : outputWeightMib);
     const attentionScratch = Math.min(ATTENTION_SCRATCH_MIB, (logitsMib - LOGITS_SCRATCH_MIB) / 2);
-    let stage = Math.max(p.output ? logitsMib : logitsMib + outputWeightMib, maskMib + attentionScratch);
+    // The KQ mask lives beside the logits for the whole graph: llama-fit-params
+    // b12977 over 830 models shows compute = logits + mask + 4..40 MiB at every
+    // context (Gemma-4 26B: 599 / 663 / 791 MiB at 64k / 128k / 256k).
+    // Once the mask is at least as large as the logits, the allocator puts the
+    // logits into the mask's freed chunk instead of beside it (lfm3, plamo3,
+    // minicpm5_moe at 256k: compute = mask + 65..128 MiB, not mask + logits).
+    const logitsStage = p.output ? logitsMib : logitsMib + outputWeightMib;
+    const logitsReuseMask = logitsMib - LOGITS_SCRATCH_MIB <= maskMib;
+    let stage = Math.max(
+      indexerStageMib,
+      maskMib + (logitsReuseMask ? Math.max(attentionScratch, logitsStage - logitsMib + LOGITS_SCRATCH_MIB) : Math.max(logitsStage, attentionScratch)),
+    );
     if (caches.full.some((f, i) => f && i < from)) {
-      const perToken = fullMaxBytes + UBATCH * 2 + (moeModel ? MOE_CPU_CACHE_EXTRA_BYTES : 0);
+      const perToken = fullMaxBytes + UBATCH * 2 + (hybridMoe ? MOE_CPU_CACHE_EXTRA_BYTES : 0);
       stage = Math.max(stage, (ctx * perToken) / MIB + CPU_CACHE_SCRATCH_MIB);
     }
-    if ((p.movedBlocks > 0 || (p.movedBytes ?? 0) > 0)) stage = Math.max(stage, expertCopyMib + maskMib);
+    // Expert tensors on the CPU are copied in one at a time for prompt
+    // processing, whether their block's attention is on the GPU (moved
+    // experts) or the whole block is on the CPU (-ngl short of all): GLM-5.3
+    // at -ngl 24 reserves 2305 MiB and DeepSeek-V4.1 at -ngl 21 1068 MiB of
+    // compute (llama-fit-params b12977), the size of one expert tensor.
+    // Dense blocks on the CPU: prompt processing runs their matmuls on the GPU
+    // from copied weights, holding two FFN weights and the f32 FFN
+    // activations (up, then activated) at once. Apertus-70B at -ngl 8 / 16k:
+    // 664 MiB; 189 + 276 MiB of weights + 2 x 512 x 43008 x 4 B + mask.
+    if (!moeModel && from > 0 && b.ffn_pair_max && b.ffn_rows) {
+      stage = Math.max(stage, maskMib + b.ffn_pair_max / MIB + (2 * UBATCH * b.ffn_rows * 4) / MIB);
+    }
+    if (p.movedBlocks > 0 || (p.movedBytes ?? 0) > 0 || (moeModel && b.moe.some((x, i) => x > 0 && i < from))) stage = Math.max(stage, expertCopyMib + maskMib);
     return stage;
   };
 
@@ -223,9 +303,11 @@ function buildModel(input: FitSimInput): SimModel | null {
       layers_total: n + 1,
       overflow_layers: overflow,
       dev_used_mib: Math.round(ev.devMib),
-      host_used_mib: Math.round(hostWeights / MIB + (totalCacheMib - ev.cacheMib) + (layout.no_cache ? 0 : maskMib) + HOST_COMPUTE_MIB),
+      host_used_mib: Math.round(hostWeights / MIB + rowTableMib + (totalCacheMib - ev.cacheMib) + (layout.no_cache ? 0 : maskMib) + HOST_COMPUTE_MIB),
       kv_mib: Math.round(totalCacheMib),
       compute_mib: Math.round(ev.compute),
+      ...(rowTables > 0 ? { row_tables_mib: Math.round(rowTableMib), row_tables_file_mib: Math.round(rowTables / MIB), ...(rowTablesOnSsd ? { row_tables_on_ssd: true, row_tables_cache_mib: Math.round(rowTableCacheMib) } : {}), ...(b.row_tables_kind ? { row_tables_kind: b.row_tables_kind } : {}) } : {}),
+      ...(mtpBytes > 0 ? { mtp_mib: Math.round(mtpBytes / MIB), mtp_loaded: !!input.mtp } : {}),
     };
   };
 

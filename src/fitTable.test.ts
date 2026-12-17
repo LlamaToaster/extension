@@ -47,6 +47,56 @@ function expectColumnsAddUp(t: FitTable) {
   });
 }
 
+describe("MTP head and engram", () => {
+  const withExtras: ModelFacts = {
+    ...facts,
+    architecture: "qwen4exp",
+    mtpLayers: 1,
+    breakdown: { ...facts.breakdown, mtp: 460 * MB, row_tables: 10_987 * MB, row_tables_lazy: true },
+  };
+
+  it("lists the MTP head as not loaded and the engram's file size and resident part", () => {
+    const t = evaluateFit(withExtras, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.notes).toEqual([
+      ["MTP head", "0.4 GB · not loaded (only with MTP drafting on)"],
+      ["Engram", "10.7 GB on SSD · read by row, ~0.4 GB OS file cache at this context"],
+    ]);
+    const engram = t.memory.find((r) => r.label === "Engram")!;
+    expect(engram.cells[0]).toBeNull();
+    expect(engram.cells[1]).toBeNull();
+    expect(t.cols).toEqual(["VRAM", "RAM", "Total", "SSD"]);
+    expect(engram.cells[3]).toBe(10_987);
+    expect(t.used.cells[3]).toBe(10_987);
+    expectColumnsAddUp(t);
+    expect(tableLines(t)).toContain("Engram: 10.7 GB on SSD · read by row, ~0.4 GB OS file cache at this context");
+  });
+
+  it("says a table read whole is loaded into RAM whole, and names Gemma's per-layer embeddings", () => {
+    const gemma: ModelFacts = { ...facts, architecture: "gemma3n", breakdown: { ...facts.breakdown, row_tables: 2048 * MB } };
+    const t = evaluateFit(gemma, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.notes).toEqual([["Per-layer embd", "2.0 GB · loaded into RAM whole"]]);
+    expect(t.memory.find((r) => r.label === "Per-layer embd")!.cells[1]).toBe(2048);
+    expectColumnsAddUp(t);
+  });
+
+  it("loads a table the header does not mark lazy into RAM whole", () => {
+    const lfm: ModelFacts = { ...facts, architecture: "lfm3", breakdown: { ...facts.breakdown, row_tables: 10_987 * MB, row_tables_kind: "engram" } };
+    const t = evaluateFit(lfm, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.memory.find((r) => r.label === "Engram")!.cells[1]).toBe(10_987);
+    expect(t.cols).not.toContain("SSD");
+    expectColumnsAddUp(t);
+  });
+
+  it("loads a lazy table of 4 GiB or less whole (--lazy-mode auto)", () => {
+    const small: ModelFacts = { ...facts, architecture: "qwen4exp", breakdown: { ...facts.breakdown, row_tables: 3072 * MB, row_tables_lazy: true } };
+    expect(evaluateFit(small, vram(8), { ...settings, ctx: 16384 }).table!.memory.find((r) => r.label === "Engram")!.cells[1]).toBe(3072);
+  });
+
+  it("adds no notes for a model with neither", () => {
+    expect(evaluateFit(facts, vram(8), settings).table!.notes).toBeUndefined();
+  });
+});
+
 describe("verdicts", () => {
   it("names the verdict of each grade, the same on every scale that has it", () => {
     expect(verdictLabel("gpu", 4)).toBe("Full GPU offload");
