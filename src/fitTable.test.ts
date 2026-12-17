@@ -59,13 +59,16 @@ describe("MTP head and engram", () => {
     const t = evaluateFit(withExtras, vram(8), { ...settings, ctx: 16384 }).table!;
     expect(t.notes).toEqual([
       ["MTP head", "0.4 GiB · not loaded (only with MTP drafting on)"],
-      ["Engram", "10.7 GiB on disk · ~0.4 GiB in RAM at this context"],
+      ["Engram", "10.7 GiB on SSD · read by row, ~0.4 GiB OS file cache at this context"],
     ]);
     const engram = t.memory.find((r) => r.label === "Engram")!;
     expect(engram.cells[0]).toBeNull();
-    expect(engram.cells[1]).toBe(384);
+    expect(engram.cells[1]).toBeNull();
+    expect(t.cols).toEqual(["VRAM", "RAM", "Total", "SSD"]);
+    expect(engram.cells[3]).toBe(10_987);
+    expect(t.used.cells[3]).toBe(10_987);
     expectColumnsAddUp(t);
-    expect(tableLines(t)).toContain("Engram: 10.7 GiB on disk · ~0.4 GiB in RAM at this context");
+    expect(tableLines(t)).toContain("Engram: 10.7 GiB on SSD · read by row, ~0.4 GiB OS file cache at this context");
   });
 
   it("says a table read whole is loaded into RAM whole, and names Gemma's per-layer embeddings", () => {
@@ -76,21 +79,35 @@ describe("MTP head and engram", () => {
     expectColumnsAddUp(t);
   });
 
+  it("loads a table the header does not mark lazy into RAM whole", () => {
+    const lfm: ModelFacts = { ...facts, architecture: "lfm3", breakdown: { ...facts.breakdown, row_tables: 10_987 * MB, row_tables_kind: "engram" } };
+    const t = evaluateFit(lfm, vram(8), { ...settings, ctx: 16384 }).table!;
+    expect(t.memory.find((r) => r.label === "Engram")!.cells[1]).toBe(10_987);
+    expect(t.cols).not.toContain("SSD");
+    expectColumnsAddUp(t);
+  });
+
+  it("loads a lazy table of 4 GiB or less whole (--lazy-mode auto)", () => {
+    const small: ModelFacts = { ...facts, architecture: "qwen4exp", breakdown: { ...facts.breakdown, row_tables: 3072 * MB, row_tables_lazy: true } };
+    expect(evaluateFit(small, vram(8), { ...settings, ctx: 16384 }).table!.memory.find((r) => r.label === "Engram")!.cells[1]).toBe(3072);
+  });
+
   it("adds no notes for a model with neither", () => {
     expect(evaluateFit(facts, vram(8), settings).table!.notes).toBeUndefined();
   });
 });
 
 describe("verdicts", () => {
-  it("names the context only when the model fits at it but not at its maximum", () => {
-    expect(verdictLabel("gpu", 5, 131072)).toBe("Full GPU offload");
-    expect(verdictLabel("gpu", 4, 131072)).toBe("Full GPU offload · 128k");
-    expect(verdictLabel("gpu", 3, 131072)).toBe("Full GPU offload · experts in RAM");
-    expect(verdictLabel("gpu", 2, 131072)).toBe("Partial GPU offload");
-    expect(verdictLabel("gpu", 1, 131072)).toBe("Partial GPU offload");
-    expect(verdictLabel("ram", 2, 131072)).toBe("Fits in memory");
-    expect(verdictLabel("ram", 1, 131072)).toBe("Fits in memory · 128k");
-    expect(verdictLabel("gpu", 0, 131072)).toBe("Not enough memory");
+  it("names the verdict of each grade, the same on every scale that has it", () => {
+    expect(verdictLabel("gpu", 4)).toBe("Full GPU offload");
+    expect(verdictLabel("unified", 4)).toBe("Full GPU offload");
+    expect(verdictLabel("gpu", 3)).toBe("Full GPU offload · experts in RAM");
+    expect(verdictLabel("gpu", 2)).toBe("Partial GPU offload");
+    expect(verdictLabel("gpu", 1)).toBe("Partial GPU offload");
+    expect(verdictLabel("unified", 2)).toBe("Partial GPU offload");
+    expect(verdictLabel("ddr", 2)).toBe("Fits in memory");
+    expect(verdictLabel("cpu", 2)).toBe("Fits in memory");
+    expect(verdictLabel("gpu", 0)).toBe("Not enough memory");
   });
 });
 

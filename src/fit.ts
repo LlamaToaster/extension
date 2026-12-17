@@ -7,7 +7,7 @@ import { blockCaches, simulateFit, type FitSimPoint } from "../shared/fitSimulat
 import { fitLevel, type FitLevel, type FitMemory } from "../shared/fitLevel";
 import { KV_TYPE_UNITS, type FitPoint } from "../shared/fitParams";
 import { FIT_MARKS } from "../shared/fitLevel";
-import { ctxShort, fitGrade, type FitGrade, type FitScale } from "../shared/fitGrade";
+import { fitGrade, type FitGrade, type FitScale } from "../shared/fitGrade";
 import type { ModelFacts } from "./hfHeader";
 import { mtpNote, transformerLayers } from "./layers";
 import type { MemoryPicture } from "./hardware";
@@ -138,8 +138,8 @@ function ramBudget(mem: MemoryPicture, s: Settings, inUseAtStartMib: number | nu
 
 /** Which bread scale this machine grades on. */
 export function memoryScale(mem: MemoryPicture): FitScale {
-  if (mem.kind === "cpu") return "ram";
-  if (mem.kind === "unified" && !mem.fastUnified) return "ram";
+  if (mem.kind === "cpu") return "cpu";
+  if (mem.kind === "unified") return mem.fastUnified ? "unified" : "ddr";
   return "gpu";
 }
 
@@ -190,17 +190,10 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   if (!first) return { level: null, grade: null, scale, mark: "⚠️", verdict: "The check could not finish", headline: "The check could not finish", details: [], table: null, ctx, ctxCapped, sim: null };
   const { sim, level } = first;
 
-  // Grades 5 and 2 need the maximum context to fit as fully as this one.
-  const full = (l: FitLevel | null) => (scale === "ram" ? l != null && l !== "no_fit" : l === "fits");
-  let fitsAtTrained = false;
-  if (full(level)) {
-    if (!facts.trainedCtx || facts.trainedCtx <= ctx) fitsAtTrained = !!facts.trainedCtx;
-    else fitsAtTrained = full(at(facts.trainedCtx)?.level ?? null);
-  }
-  const grade = fitGrade({ level, point: sim, scale, fitsAtTrained });
+  const grade = fitGrade({ level, point: sim, scale });
 
   const table = fitTable(facts, mem, budget, sim, ctx, freeMib);
-  const verdict = grade != null ? verdictLabel(scale, grade, ctx) : "The check could not finish";
+  const verdict = grade != null ? verdictLabel(scale, grade) : "The check could not finish";
 
   return {
     level,
@@ -209,7 +202,7 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
     mark: level ? FIT_MARKS[level] : "⚠️",
     verdict,
     // The one-line hover text keeps the layer count of a partial offload (the table has it otherwise).
-    headline: verdict + (scale === "gpu" && (grade === 1 || grade === 2) ? ` · ${sim.layers_gpu} of ${sim.layers_total} layers` : "") + mtpNote(facts),
+    headline: verdict + ((scale === "gpu" || scale === "unified") && (grade === 1 || grade === 2) && sim.layers_gpu < sim.layers_total ? ` · ${sim.layers_gpu} of ${sim.layers_total} layers` : "") + mtpNote(facts),
     details: tableLines(table),
     table,
     ctx,
@@ -218,13 +211,11 @@ export function evaluateFit(facts: ModelFacts, mem: MemoryPicture, s: Settings, 
   };
 }
 
-/** The verdict for a bread grade. The context is named only when the model
- * fits at it but not at its maximum. */
-export function verdictLabel(scale: FitScale, grade: FitGrade, ctx: number): string {
+/** The verdict for a bread grade. */
+export function verdictLabel(scale: FitScale, grade: FitGrade): string {
   if (grade === 0) return "Not enough memory";
-  if (scale === "ram") return grade === 2 ? "Fits in memory" : `Fits in memory · ${ctxShort(ctx)}`;
-  if (grade === 5) return "Full GPU offload";
-  if (grade === 4) return `Full GPU offload · ${ctxShort(ctx)}`;
+  if (scale === "ddr" || scale === "cpu") return "Fits in memory";
+  if (grade === 4) return "Full GPU offload";
   if (grade === 3) return "Full GPU offload · experts in RAM";
   return "Partial GPU offload";
 }
@@ -262,24 +253,38 @@ export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBu
   const base = { model: modelLabel(facts), context: `${ctx.toLocaleString("en-US")} tokens`, ...(notes.length > 0 ? { notes } : {}) };
   // Under 0.05 GB shows as "—".
   const cell = (mib: number) => (mib >= 0.05 * 1024 ? mib : null);
+  // An engram read by row lives on the SSD: its own column, beside the memory.
+  const ssdMib = sim.row_tables_on_ssd ? sim.row_tables_file_mib ?? 0 : 0;
+  const withSsd = (t: FitTable): FitTable => {
+    if (!ssdMib) return t;
+    const add = (r: FitRow, v: number | null): FitRow => ({ ...r, cells: [...r.cells, v] });
+    return {
+      ...t,
+      cols: [...t.cols, "SSD"],
+      counts: t.counts.map((r) => add(r, null)),
+      memory: t.memory.map((r) => add(r, r.label === tableName ? ssdMib : null)),
+      used: add(t.used, ssdMib),
+      limit: add(t.limit, null),
+    };
+  };
 
   // One pool: unified memory, or no GPU.
   if (mem.kind !== "vram") {
     const limit = mem.kind === "unified" ? Math.max(deviceLimitMib, ramLimit ?? 0) : ramLimit;
-    return {
+    return withSsd({
       ...base,
       cols: ["Memory"],
       counts: [],
       memory: [
         { label: "Weights", cells: [cell(devWeights + hostWeights)] },
-        ...(rowTables > 0 ? [{ label: tableName, cells: [cell(rowTables)] }] : []),
+        ...(rowTables > 0 || ssdMib ? [{ label: tableName, cells: [cell(rowTables)] }] : []),
         { label: "KV cache", cells: [cell(sim.kv_mib)] },
         { label: "Compute", cells: [cell(devCompute)] },
         { label: "Buffers", cells: [cell(hostBuffers)] },
       ],
       used: { label: "Used", cells: [sim.dev_used_mib + sim.host_used_mib] },
       limit: { label: "Limit", cells: [limit || null] },
-    };
+    });
   }
 
   const counts: FitRow[] = [{ label: "Layers", cells: [sim.layers_gpu, sim.layers_total - sim.layers_gpu, sim.layers_total] }];
@@ -292,14 +297,14 @@ export function fitTable(facts: ModelFacts, mem: MemoryPicture, budget: DeviceBu
     counts.push({ label: "Experts", cells: [gpuExperts, totalExperts - gpuExperts, totalExperts] });
   }
   const row = (label: string, d: number, h: number): FitRow => ({ label, cells: [cell(d), cell(h), cell(d + h)] });
-  return {
+  return withSsd({
     ...base,
     cols: ["VRAM", "RAM", "Total"],
     counts,
-    memory: [row("Weights", devWeights, hostWeights), ...(rowTables > 0 ? [row(tableName, 0, rowTables)] : []), row("KV cache", devKv, hostKv), row("Compute", devCompute, 0), row("Buffers", 0, hostBuffers)],
+    memory: [row("Weights", devWeights, hostWeights), ...(rowTables > 0 || ssdMib ? [row(tableName, 0, rowTables)] : []), row("KV cache", devKv, hostKv), row("Compute", devCompute, 0), row("Buffers", 0, hostBuffers)],
     used: { label: "Used", cells: [sim.dev_used_mib, sim.host_used_mib, sim.dev_used_mib + sim.host_used_mib] },
     limit: { label: "Limit", cells: [deviceLimitMib || null, ramLimit, null] },
-  };
+  });
 }
 
 /** What the per-row lookup table is called, from its shape: Gemma's
@@ -317,8 +322,7 @@ export function tableNotes(facts: Pick<ModelFacts, "architecture">, sim: FitSimP
   const gb = (mib: number) => `${(mib / 1024).toFixed(1)} GiB`;
   if (sim.mtp_mib) notes.push(["MTP head", sim.mtp_loaded ? `${gb(sim.mtp_mib)} · loaded` : `${gb(sim.mtp_mib)} · not loaded (only with MTP drafting on)`]);
   if (sim.row_tables_file_mib) {
-    const read = sim.row_tables_mib ?? 0;
-    notes.push([rowTableName(facts.architecture, sim.row_tables_kind), read < sim.row_tables_file_mib ? `${gb(sim.row_tables_file_mib)} on disk · ~${gb(read)} in RAM at this context` : `${gb(sim.row_tables_file_mib)} · loaded into RAM whole`]);
+    notes.push([rowTableName(facts.architecture, sim.row_tables_kind), sim.row_tables_on_ssd ? `${gb(sim.row_tables_file_mib)} on SSD · read by row, ~${gb(sim.row_tables_cache_mib ?? 0)} OS file cache at this context` : `${gb(sim.row_tables_file_mib)} · loaded into RAM whole`]);
   }
   return notes;
 }
@@ -336,7 +340,8 @@ export function tableLines(t: FitTable | null): string[] {
   const head = many ? ` (${t.cols.join(" / ")})` : "";
   for (const r of t.counts) lines.push(`${r.label}${head}: ${r.cells.map((c) => c ?? "—").join(" / ")}`);
   for (const r of [...t.memory, t.used]) lines.push(`${r.label}${head}: ${r.cells.map(gbCell).join(" / ")} GiB`);
-  const limit = many ? t.limit.cells.slice(0, 2) : t.limit.cells;
-  lines.push(`Limit${many ? ` (${t.cols.slice(0, 2).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GiB`);
+  const pools = t.cols[0] === "Memory" ? 1 : 2;
+  const limit = many ? t.limit.cells.slice(0, pools) : t.limit.cells;
+  lines.push(`Limit${many ? ` (${t.cols.slice(0, pools).join(" / ")})` : ""}: ${limit.map(gbCell).join(" / ")} GiB`);
   return lines;
 }

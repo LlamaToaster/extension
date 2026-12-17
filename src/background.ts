@@ -5,7 +5,7 @@ import { primaryGpu, readHelper, type HelperReading } from "./helper";
 // in chrome.storage.local (they are a few KB per file), so a page opened again
 // costs no download.
 
-import { HeaderError, readModelFacts, type ModelFacts } from "./hfHeader";
+import { HeaderError, readModelFacts, shownError, type ModelFacts } from "./hfHeader";
 import { rateLimitError } from "./rateLimit";
 import { getSettings } from "./settings";
 
@@ -141,7 +141,7 @@ chrome.runtime.onConnect.addListener((port) => {
         send({ id: req.id, ok: true, result: { facts, cached: false } });
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = shownError(err);
       send({ id: req.id, ok: false, error: message, reason: err instanceof HeaderError ? err.reason : "http" });
     }
   });

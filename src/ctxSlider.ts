@@ -21,24 +21,38 @@ export function stopPositions(): number[] {
   return CTX_STOPS.map((_, i) => (i < CTX_STOPS.length - 1 ? i * PER_DOUBLING : CTX_SLIDER_MAX));
 }
 
+// Between two anchors' magnetic zones the stretch is spread over the positions left outside the
+// zones, so stepping out of a zone moves on by one step instead of jumping past the values the zone
+// covered (before, 120k showed for two positions and 136k never did).
+const between = (pos: number, start: number, span: number, snap: number) => (pos - start - snap) / (span - 2 * snap);
+const betweenPos = (t: number, start: number, span: number, snap: number) => start + snap + t * (span - 2 * snap);
+
 export function ctxFromSlider(pos: number): number {
   if (pos > MAIN_END) {
     if (CTX_SLIDER_MAX - pos <= TAIL_SNAP) return CTX_MAX;
     if (pos - MAIN_END <= TAIL_SNAP) return MAIN_MAX;
-    const raw = MAIN_MAX * (CTX_MAX / MAIN_MAX) ** ((pos - MAIN_END) / TAIL);
+    const raw = MAIN_MAX * (CTX_MAX / MAIN_MAX) ** between(pos, MAIN_END, TAIL, TAIL_SNAP);
     return Math.min(CTX_MAX, Math.round(raw / 131072) * 131072);
   }
   const nearest = Math.round(pos / PER_DOUBLING);
   if (Math.abs(pos - nearest * PER_DOUBLING) <= SNAP_RADIUS) return CTX_STOPS[nearest];
-  const raw = CTX_MIN * 2 ** (pos / PER_DOUBLING);
+  const from = Math.floor(pos / PER_DOUBLING);
+  const raw = CTX_MIN * 2 ** (from + between(pos, from * PER_DOUBLING, PER_DOUBLING, SNAP_RADIUS));
   const step = raw < 8192 ? 256 : raw < 65536 ? 1024 : 8192;
   return Math.min(MAIN_MAX, Math.max(CTX_MIN, Math.round(raw / step) * step));
 }
 
+/** The position that shows `ctx`: an anchor's own position, else the inverse of ctxFromSlider's stretch. */
 export function sliderFromCtx(ctx: number): number {
   const c = Math.min(CTX_MAX, Math.max(CTX_MIN, ctx));
-  if (c > MAIN_MAX) return Math.round(MAIN_END + (Math.log(c / MAIN_MAX) / Math.log(CTX_MAX / MAIN_MAX)) * TAIL);
-  return Math.round(Math.log2(c / CTX_MIN) * PER_DOUBLING);
+  if (c > MAIN_MAX) {
+    if (c === CTX_MAX) return CTX_SLIDER_MAX;
+    return Math.round(betweenPos(Math.log(c / MAIN_MAX) / Math.log(CTX_MAX / MAIN_MAX), MAIN_END, TAIL, TAIL_SNAP));
+  }
+  const x = Math.log2(c / CTX_MIN);
+  const from = Math.floor(x + 1e-9);
+  if (x - from < 1e-9) return from * PER_DOUBLING;
+  return Math.round(betweenPos(x - from, from * PER_DOUBLING, PER_DOUBLING, SNAP_RADIUS));
 }
 
 export function ctxLabel(ctx: number): string {

@@ -7,7 +7,7 @@
 // way the extension can (chrome.system.*), so RAM and VRAM are typed in; the
 // GPU name is detected from WebGL and looked up in the same table.
 
-import { readModelFacts, type ModelFacts } from "../src/hfHeader";
+import { readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
 import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
@@ -280,7 +280,7 @@ async function readRepoHeaders(repo: string) {
       try {
         chipFits.set(key, { facts: await readModelFacts(repo, chip.file) });
       } catch (err) {
-        chipFits.set(key, { error: err instanceof Error ? err.message : String(err) });
+        chipFits.set(key, { error: shownError(err) });
       }
       if (expandedRepo === repo) renderRepos();
     }
@@ -563,7 +563,7 @@ function render() {
   $("ctxValue").textContent = ctxLabel(prefs.ctx);
   renderRepos();
   setHtml($("legend"), fitGrades(scale)
-    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g, "yours")}</span>`)
+    .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g)}</span>`)
     .join(""));
 }
 
