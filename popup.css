@@ -557,6 +557,18 @@ button.ghost:hover { background: var(--ghost-hover); }
 .legend-bar .worker-head[hidden] { display: none; }
 .worker-head:hover .legend-title { color: var(--fg-2); }
 
+.helper-reason { margin: 0 0 6px; }
+.helper-meta { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+.helper-cmd { border: 1px solid var(--border); background: var(--well); border-radius: 4px; overflow: hidden; }
+.helper-cmd-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.helper-os { display: flex; gap: 4px; }
+.os-tab { background: none; border: 0; padding: 2px 6px; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; border-radius: 3px; }
+.os-tab:hover { color: var(--fg-2); }
+.os-tab[aria-selected="true"] { color: var(--accent-text); background: var(--accent-tint); font-weight: 500; }
+.cmd-copy { background: none; border: 1px solid var(--border-strong); padding: 1px 7px; font: inherit; font-size: 11px; color: var(--fg-2); cursor: pointer; border-radius: 3px; }
+.cmd-copy:hover { border-color: var(--accent-text); color: var(--accent-text); }
+.helper-code { margin: 0; padding: 6px 8px; font-size: 11px; line-height: 1.4; color: var(--fg); overflow-x: auto; white-space: pre-wrap; word-break: break-all; -webkit-user-select: all; user-select: all; }
+
 /* The VRAM size field: no frame, no spin arrows. A faint hint shows while it is empty; a thin line marks it on focus. */
 #vramTotal { background: transparent; border: 0; border-radius: 0; padding: 2px 0; width: 3.2ch; min-width: 36px; appearance: textfield; -moz-appearance: textfield; font-weight: 600; }
 #vramTotal::-webkit-inner-spin-button, #vramTotal::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

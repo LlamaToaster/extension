@@ -17,7 +17,11 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const gb = (mib: number, digits = 1) => `${(mib / 1024).toFixed(digits)} GiB`;
 /** "8 GB", "7.5 GB": whole sizes without a trailing ".0". */
 const size = (mib: number) => `${+(mib / 1024).toFixed(1)} GiB`;
-const WORKERS_URL = "https://llamatoaster.com/workers";
+const HELPER_CMD = {
+  win: "irm https://llamatoaster.com/helper.ps1 | iex",
+  unix: "curl -fsSL https://llamatoaster.com/helper.sh | sh",
+} as const;
+type HelperOs = keyof typeof HELPER_CMD;
 
 /** This page is the side panel (panel.html), not the toolbar popup. */
 const inPanel = document.body.classList.contains("panel");
@@ -95,13 +99,13 @@ function autoSourceLabel(store: VramStore): string {
 
 /** How a remembered size is named in the pill and in the note. */
 const SAVED_PILL: Record<VramSource, string> = {
-  worker: "remembered · worker",
+  worker: "remembered · helper",
   browser: "remembered · browser",
   hf: "from Hugging Face",
   manual: "set manually",
 };
 const SAVED_NOTE: Record<VramSource, string> = {
-  worker: "remembered from the worker's measurement",
+  worker: "remembered from the local helper",
   browser: "remembered from the browser's reading",
   hf: "from your Hugging Face profile",
   manual: "set manually",
@@ -139,14 +143,13 @@ function parts(id: string, ...bits: (string | [string])[]) {
   );
 }
 
-/** Why the worker's reading is missing, in words the user can act on, with the action as a link (HTML; "" when it worked). */
+/** Why the local helper's reading is missing, in plain text above the install command ("" when it worked). */
 function helperReason(r: HelperResult | null): string {
   if (r?.ok) return "";
-  const link = (text: string) => `<a href="${WORKERS_URL}" target="_blank" rel="noopener">${text}</a>`;
-  // Chrome refuses a host that doesn't list this extension's ID: the worker was registered before that ID was added.
-  if (r && /forbidden|not allowed/i.test(r.error)) return `The LlamaToaster worker on this machine hasn't registered this extension yet: ${link("update the worker")}.`;
-  if (!r || r.missing) return `No LlamaToaster worker is registered for this browser on this machine: ${link("install or update the worker")}.`;
-  return `Worker helper error: ${escapeHtml(r.error)}. ${link("Update the worker")}.`;
+  // Chrome refuses a host that doesn't list this extension's ID: the helper was registered before that ID was added.
+  if (r && /forbidden|not allowed/i.test(r.error)) return "The local helper on this machine needs an update for this extension. Re-run in a terminal:";
+  if (!r || r.missing) return "Your browser can't see GPU memory. This optional helper reads free VRAM and which apps use it. Run in a terminal:";
+  return `Local helper error (${r.error}). Re-run to update:`;
 }
 
 async function renderMemory() {
@@ -163,14 +166,14 @@ async function renderMemory() {
   const type = ramLabel(ramInfo);
   if (ram) parts("ram", [gb(ram.availableMib)], " free of ", [size(ram.totalMib)], ...(type ? [` · ${type}`] : []));
   else parts("ram", "unknown");
-  $("ram").title = ramInfo ? `${ramInfo.modules} module${ramInfo.modules === 1 ? "" : "s"}${ramInfo.ratedMts ? `, rated ${ramInfo.ratedMts} MT/s` : ""}` : "RAM type and speed come from a LlamaToaster worker on this machine";
+  $("ram").title = ramInfo ? `${ramInfo.modules} module${ramInfo.modules === 1 ? "" : "s"}${ramInfo.ratedMts ? `, rated ${ramInfo.ratedMts} MT/s` : ""}` : "RAM type and speed come from the optional local helper";
   if (ram) setBar("ramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
 
   // GPU: name · VRAM size (or the memory kind when there is no own VRAM).
   // Without the helper, a software renderer means Chrome lost its GPU: say how to get it back.
   const chromeNoGpu = !helper && !!gpu?.softwareRenderer;
   const name = helper?.name ?? (chromeNoGpu ? "none found · restart Chrome" : gpu?.noGpu ? "none found" : gpu?.name ?? "unknown");
-  $("gpu").title = chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the LlamaToaster worker reads the card directly." : "";
+  $("gpu").title = chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the local helper reads the card directly." : "";
   const vram = vramSize(mem);
   if (mem.kind === "vram" && vram != null) parts("gpu", `${name} · ${size(vram)}`);
   else parts("gpu", name);
@@ -247,20 +250,20 @@ async function renderMemory() {
   $("workerHead").hidden = !offerWorker;
   $("workerBody").hidden = !offerWorker || $("workerHead").getAttribute("aria-expanded") !== "true";
   if (offerWorker) {
-    setHtml($("workerBody"), helperReason(helperRes));
+    $("workerReason").textContent = helperReason(helperRes);
   }
 
   const note = $("memNote");
   note.className = "note";
   if (workerUp) {
-    // The worker may take a moment to answer: the offer above disappears and this line takes its place.
-    note.textContent = "LlamaToaster worker is installed: memory is read automatically.";
+    // The helper may take a moment to answer: the offer above disappears and this line takes its place.
+    note.textContent = "Local helper is installed: memory is read automatically.";
   } else note.textContent = "";
-  // How the "GPU can use" share was found: a hover on its legend entry, and only while no worker reads it.
+  // How the "GPU can use" share was found: a hover on its legend entry, and only while no helper reads it.
   const reachTip = workerUp
     ? ""
     : /apple/i.test(`${gpu?.vendor} ${gpu?.name}`)
-      ? "Apple silicon: the GPU can use roughly 70-80% of RAM. This is an estimate (Apple publishes no formula); with the LlamaToaster worker it is read from the Mac."
+      ? "Apple silicon: the GPU can use roughly 70-80% of RAM. This is an estimate (Apple publishes no formula); with the local helper it is read from the Mac."
       : "The GPU shares system RAM.";
   $("legendReach").title = reachTip;
 
@@ -748,6 +751,36 @@ async function main() {
     const open = $("workerHead").getAttribute("aria-expanded") !== "true";
     $("workerHead").setAttribute("aria-expanded", String(open));
     $("workerBody").hidden = !open;
+  });
+
+  let helperOs: HelperOs = /Win/i.test(navigator.userAgent) ? "win" : "unix";
+  const setHelperOs = (os: HelperOs) => {
+    helperOs = os;
+    $("helperCmd").textContent = HELPER_CMD[os];
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".os-tab")) {
+      b.setAttribute("aria-selected", String(b.dataset.os === os));
+    }
+  };
+  setHelperOs(helperOs);
+  for (const b of document.querySelectorAll<HTMLButtonElement>(".os-tab")) {
+    b.addEventListener("click", () => {
+      const os = b.dataset.os === "win" ? "win" : "unix";
+      setHelperOs(os);
+    });
+  }
+  let copyTimer: ReturnType<typeof setTimeout> | null = null;
+  $("helperCopy").addEventListener("click", () => {
+    void navigator.clipboard.writeText(HELPER_CMD[helperOs]).then(
+      () => {
+        $("helperCopy").textContent = "Copied";
+        if (copyTimer) clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          copyTimer = null;
+          $("helperCopy").textContent = "Copy";
+        }, 1600);
+      },
+      () => {},
+    );
   });
 
   chrome.storage.onChanged.addListener((changes) => {
