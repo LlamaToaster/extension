@@ -1,4 +1,5 @@
 import { deviceBudget, deviceInUseMib } from "./fit";
+import { ctxRoller } from "./ctxTween";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
@@ -118,9 +119,10 @@ function renderLegend(mem: MemoryPicture) {
 /** Fills a value cell: plain strings are dimmed hardware names, [text] is a bold memory amount. */
 function parts(id: string, ...bits: (string | [string])[]) {
   $(id).replaceChildren(
-    ...bits.map((b) => {
+    ...bits.map((b, i) => {
       const el = document.createElement(Array.isArray(b) ? "b" : "span");
-      el.className = Array.isArray(b) ? "amt" : "hw";
+      // The amount before " free of " gets the bar's "free" swatch (popup.css .amt.free).
+      el.className = Array.isArray(b) ? (bits[i + 1] === " free of " ? "amt free" : "amt") : "hw";
       el.textContent = Array.isArray(b) ? b[0] : b;
       return el;
     }),
@@ -200,7 +202,8 @@ async function renderMemory() {
   else if (uni) parts("vramAvail", [gb(ram.availableMib)], " free of ", [size(ram.totalMib)], ...(type ? [` · ${type}`] : []));
   else parts("vramAvail", [gb(mem.deviceFreeMib)], " free of ", [size(mem.deviceTotalMib)]);
   // VRAM: free vs in use. LlamaToaster's own llama.cpp counts as in use here.
-  // With no size known the bar stays empty (all free) and has no lever (renderKeep hides it without a model).
+  // With no size known the bar is a hatched empty slot (.unknown) and has no lever (renderKeep hides it without a model).
+  $("vramBar").classList.toggle("unknown", mem.kind !== "cpu" && mem.vramUnknown);
   if (mem.vramUnknown) setBar("vramBar", 0, 0, 1, []);
   else if (uni) setBar("vramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram, helper?.apps));
   else setBar("vramBar", 0, deviceInUseMib(mem), mem.deviceTotalMib, mem.measured ? barApps(helper?.apps, APP_MIN_MIB.vram) : []);
@@ -367,10 +370,12 @@ function renderKeep(id: KeepId) {
   const leverPx = x * track.clientWidth;
   if (leverPx - 8 - val.offsetWidth >= lblEnd) val.style.transform = "translateX(calc(-100% - 8px))";
   else val.style.transform = `translateX(${Math.max(8, lblEnd - leverPx)}px)`;
+  // The value is what the model may use, so it grows to the right with the lever and with the
+  // Right / Up arrows, as a slider's value should; the text says what is kept free as well.
   track.setAttribute("aria-valuemin", "0");
   track.setAttribute("aria-valuemax", String(+(m.base / 1024).toFixed(1)));
-  track.setAttribute("aria-valuenow", String(+(keep / 1024).toFixed(1)));
-  track.setAttribute("aria-valuetext", val.textContent);
+  track.setAttribute("aria-valuenow", String(+(Math.max(0, m.base - keep) / 1024).toFixed(1)));
+  track.setAttribute("aria-valuetext", `${gb(Math.max(0, m.base - keep))} for the model, ${val.textContent} kept free`);
   track.title =
     m.mode === "current"
       ? "Keeps free what other apps use when a check starts on a page, so the marks don't move as usage changes afterwards."
@@ -479,14 +484,39 @@ function renderFit() {
   // Not activeElement: the slider keeps focus after a drag, which froze it against changes from the page.
   if (!sliderDragging) slider.value = String(sliderFromCtx(settings.ctx));
   setFill(slider);
-  $("ctxVal").textContent = `${ctxLabel(settings.ctx)} tokens`;
+  showCtx(settings.ctx);
   $<HTMLInputElement>("moreDetails").checked = settings.moreDetails;
   $<HTMLInputElement>("hideNotices").checked = settings.hideNotices;
 }
 
-/** How far along the slot the heating element glows (to the handle's centre). */
+/** The chosen context over the slider: the number reads first, "tokens" stays quiet.
+ *  The number rolls to each new size (ctxTween.ts) instead of jumping. */
+function showCtx(ctx: number) {
+  // Made on first use: render() can run before this part of the module has.
+  (ctxRoll ??= ctxRoller((c) => {
+    let num = $("ctxVal").querySelector<HTMLElement>(".num");
+    if (!num) {
+      num = Object.assign(document.createElement("span"), { className: "num" });
+      const unit = Object.assign(document.createElement("span"), { className: "unit", textContent: "tokens" });
+      $("ctxVal").replaceChildren(num, " ", unit);
+    }
+    num.textContent = ctxLabel(c);
+  }))(ctx);
+}
+var ctxRoll: ((ctx: number, instant?: boolean) => void) | undefined; // var: no TDZ if showCtx runs first
+
+/** How far along the slot the heating element glows (to the handle's centre), and which
+ *  scale dots under it are lit: every anchor up to the chosen context. */
 function setFill(slider: HTMLInputElement) {
   slider.style.setProperty("--frac", String(Number(slider.value) / Number(slider.max || CTX_SLIDER_MAX)));
+  const ctx = ctxFromSlider(Number(slider.value));
+  // The dot the handle stands over hides (the handle is 22px wide; its centre runs 12px … W - 12px).
+  const ticks = $("ticks");
+  const knob = 12 + (ticks.clientWidth - 24) * (Number(slider.value) / Number(slider.max || CTX_SLIDER_MAX));
+  for (const s of ticks.querySelectorAll<HTMLElement>("span")) {
+    s.classList.toggle("on", Number(s.dataset.ctx) <= ctx);
+    s.classList.toggle("under", Math.abs(s.offsetLeft - knob) < 11);
+  }
 }
 
 function renderDock() {
@@ -595,6 +625,8 @@ async function main() {
   else parts("cpu", "unknown");
 
   setHtml($("ticks"), ticksHtml());
+  // The dot under the handle is found from the scale's width, which changes with the side panel.
+  new ResizeObserver(() => setFill($<HTMLInputElement>("ctx"))).observe($("ticks"));
   wireWhatIf();
 
   // Off / Manual / Auto: a rotary knob. The knob turns one stop; each word picks its position.
@@ -608,7 +640,7 @@ async function main() {
   $<HTMLInputElement>("ctx").addEventListener("input", (e) => {
     const c = ctxFromSlider(Number((e.target as HTMLInputElement).value));
     setFill(e.target as HTMLInputElement);
-    $("ctxVal").textContent = `${ctxLabel(c)} tokens`;
+    showCtx(c);
     void save({ ctx: c });
   });
   // A tick label under the slider jumps the handle straight to that size.

@@ -11,6 +11,7 @@ import { readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
 import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
+import { ctxRoller } from "../src/ctxTween";
 import { CTX_SLIDER_MAX, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
 import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_PAGE_SIZE, HF_SORT_OPTIONS, listHfGgufFiles, PARAMS_LABELS, PARAMS_STOPS, paramsBFromText, paramsInRange, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSearchResult, type HfSortField } from "./hfSearch";
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
@@ -560,7 +561,7 @@ function render() {
   renderWhatIf();
   renderKeep("ram");
   renderKeep("vram");
-  $("ctxValue").textContent = ctxLabel(prefs.ctx);
+  showCtx(prefs.ctx);
   renderRepos();
   setHtml($("legend"), fitGrades(scale)
     .map((g) => `<span class="mark">${gradeSvg(scale, g, { px: 14, dark: readTheme() === "dark" })}</span><span>${fitGradeLegendLabel(scale, g)}</span>`)
@@ -1012,3 +1013,17 @@ function init() {
 }
 
 init();
+
+// The context value rolls to each new size and sits in a fixed box (popup.css .ctxval .num), as in the extension.
+function showCtx(ctx: number) {
+  (ctxRoll ??= ctxRoller((c) => {
+    let num = $("ctxValue").querySelector<HTMLElement>(".num");
+    if (!num) {
+      num = Object.assign(document.createElement("span"), { className: "num" });
+      const unit = Object.assign(document.createElement("span"), { className: "unit", textContent: "tokens" });
+      $("ctxValue").replaceChildren(num, " ", unit);
+    }
+    num.textContent = ctxLabel(c);
+  }))(ctx);
+}
+var ctxRoll: ((ctx: number, instant?: boolean) => void) | undefined; // var: no TDZ if showCtx runs first

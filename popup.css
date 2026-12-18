@@ -25,6 +25,8 @@
   /* Accent used as text (links, best value, chosen option): the plain accent
      on dark, a deeper amber on light so it keeps its contrast. */
   --accent-text: #f5a623;
+  /* Keyboard focus ring: the accent where it keeps 3:1 against the page (WCAG 1.4.11). */
+  --focus: #f5a623;
   /* Memory bars. */
   --bar-free: #b9b0a3;
   --bar-other: #4a4239;
@@ -37,16 +39,18 @@
   --app-hover: brightness(1.35);
   /* What if: the imagined extra memory past the real bar fades from this into the page. */
   --wi-proj: var(--bar-other);
-  /* Context slider: the bread slot, its coil and the lever knob. */
+  /* Context slider: the bread slot, its glowing element, the scale dots under it and
+     the metal knob (also the memory levers' knob). */
   --slot-border: #000;
-  --slot-bg: linear-gradient(#050403, #17120d);
-  --slot-coil: linear-gradient(#ffc274, #ff7a1a 45%, #c4330b);
-  --slot-bands: rgba(70, 12, 0, 0.35);
-  --slot-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 9px rgba(255, 90, 20, 0.16);
+  --slot-bg: linear-gradient(#050403, #110d09);
+  --slot-coil: linear-gradient(#ffcf8a, #ff8a2a 50%, #d9480f);
+  --slot-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05), 0 0 9px rgba(255, 90, 20, 0.16);
+  --scale-dot: rgba(255, 255, 255, 0.28);
+  --scale-dot-on: #ff8a2a;
   --knob-border: #0b0a0a;
-  --knob-bg: linear-gradient(#6a6b6e, #4d4e50 45%, #2d2e2f);
-  --knob-groove: rgba(0, 0, 0, 0.4);
-  --knob-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 3px rgba(0, 0, 0, 0.6);
+  --knob-bg: linear-gradient(#6a6b6e, #3c3d3f);
+  --knob-groove: rgba(0, 0, 0, 0.45);
+  --knob-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 3px rgba(0, 0, 0, 0.6);
   --ctx-val: #ffb066;
   --ctx-glow: 0 0 4px rgba(255, 98, 20, 0.35);
   /* Manual / Auto rocker key, light edge to dark edge. */
@@ -59,7 +63,6 @@
   --tip-border: #8a7968;
   --shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.5);
   --shadow-tip: 0 6px 16px rgba(0, 0, 0, 0.8);
-  --lever-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
   /* Notice border and ghost button hover. */
   --notice-border: #5a4421;
   --ghost-hover: var(--surface-raised);
@@ -85,6 +88,7 @@
   --accent-fg: #3b2a1a;
   --accent-tint: #fbf3e2;
   --accent-text: #9a5a0c;
+  --focus: #b5700f;
   --success: #2f6f8f;
   --danger: #c2321f;
   --warning: #9a5a0c;
@@ -101,15 +105,16 @@
   --app-hairline: rgba(255, 255, 255, 0.85);
   --app-hover: brightness(0.88);
   --wi-proj: #cfc5b7;
-  --slot-border: #e5e7eb;
-  --slot-bg: linear-gradient(#eef0f3, #f6f7f9);
-  --slot-coil: linear-gradient(#f9d98f, #f0a21e 55%, #cf8618);
-  --slot-bands: rgba(154, 90, 12, 0.22);
-  --slot-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.08);
-  --knob-border: #d1d5db;
-  --knob-bg: linear-gradient(#ffffff, #f3f4f6);
-  --knob-groove: rgba(17, 24, 39, 0.12);
-  --knob-shadow: 0 1px 2px rgba(17, 24, 39, 0.14);
+  --slot-border: #e3e5e8;
+  --slot-bg: #eceef1;
+  --slot-coil: linear-gradient(#fbd896, #f0a21e 60%, #d98a17);
+  --slot-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.12);
+  --scale-dot: rgba(17, 24, 39, 0.3);
+  --scale-dot-on: #d98a17;
+  --knob-border: #c9cdd3;
+  --knob-bg: linear-gradient(#ffffff, #eef0f3);
+  --knob-groove: rgba(17, 24, 39, 0.18);
+  --knob-shadow: 0 1px 3px rgba(17, 24, 39, 0.18);
   --ctx-val: #9a5a0c;
   --ctx-glow: none;
   --key-hi: #ffffff; --key-mid: #f3f4f6; --key-lo: #e5e7eb; --key-low: #d9dce1;
@@ -120,7 +125,6 @@
   --tip-border: #e5e7eb;
   --shadow-pop: 0 8px 24px rgba(17, 24, 39, 0.12), 0 2px 6px rgba(17, 24, 39, 0.06);
   --shadow-tip: 0 8px 24px rgba(17, 24, 39, 0.12), 0 2px 6px rgba(17, 24, 39, 0.06);
-  --lever-shadow: 0 1px 2px rgba(17, 24, 39, 0.25);
   --notice-border: #f2dfb8;
   --ghost-hover: #f9fafb;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236b7280' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
@@ -153,11 +157,12 @@ header .brand > img { width: 44px; height: 44px; margin-top: -8px; align-self: f
    to the header's height so the llama can still sit on its bottom edge. */
 header .brand { display: flex; align-items: center; gap: 10px; align-self: stretch; color: inherit; text-decoration: none; border-radius: 4px; }
 header .brand:hover h1.wordmark img { filter: brightness(1.08); }
-header .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* One focus look for every control: a 2px ring in --focus, a little off the edge. */
+:where(a, button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 header .dock { margin-left: 4px; }
-header .gh { display: inline-flex; color: var(--muted); }
+header .gh { display: inline-flex; padding: 4px; margin: -4px; color: var(--muted); }
 header .gh:hover { color: var(--accent-text); }
-header .theme { display: inline-flex; padding: 2px; margin-left: auto; background: none; border: 0; color: var(--muted); }
+header .theme { display: inline-flex; padding: 4px; margin: -2px -2px -2px auto; background: none; border: 0; color: var(--muted); }
 header .theme:hover { color: var(--accent-text); }
 
 section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
@@ -237,41 +242,49 @@ input[type="number"] {
   padding: 2px 6px;
 }
 input[type="number"] { width: 80px; text-align: right; }
-input[type="number"]:focus, select:focus-visible, button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 input[type="range"] { width: 100%; accent-color: var(--accent); margin: 6px 0 2px; }
 
 input[type=range] { -webkit-appearance: none; appearance: none; height: 14px; background: transparent; }
 /* Context slider: a toaster's bread slot. Left of the handle it glows like a
-   heating element (thin dark bands for the coil); the handle is the carriage
-   lever. The thumb is 22px wide incl. border, the track has a 1px border, so
-   the thumb centre runs from 12px to 100% - 12px (ticksHtml matches). */
+   heating element, smooth (coil bands aliased into ripples at 125%/150% zoom);
+   the handle is the carriage lever. The thumb is 22px wide incl. border, the
+   track has a 1px border, so the thumb centre runs from 12px to 100% - 12px
+   (ticksHtml matches). A dot under each label marks the scale, lit up to the
+   chosen context (setFill). */
 input[type=range] { --frac: 0; height: 22px; margin: 4px 0 2px; }
 input[type=range]::-webkit-slider-runnable-track {
-  height: 10px;
+  height: 8px;
   border: 1px solid var(--slot-border);
   border-radius: 5px;
   background:
-    repeating-linear-gradient(90deg, var(--slot-bands) 0 1px, transparent 1px 4px) 0 0 / calc(11px + (100% - 22px) * var(--frac)) 100% no-repeat,
     var(--slot-coil) 0 0 / calc(11px + (100% - 22px) * var(--frac)) 100% no-repeat,
     var(--slot-bg);
   box-shadow: var(--slot-shadow);
 }
 input[type=range]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 20px; height: 18px; margin-top: -5px;
+  width: 20px; height: 18px; margin-top: -6px;
   border: 1px solid var(--knob-border); border-radius: 5px;
   background:
-    linear-gradient(90deg, transparent 9px, var(--knob-groove) 9px 11px, transparent 11px),
+    linear-gradient(90deg, transparent calc(50% - 1px), var(--knob-groove) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
     var(--knob-bg);
   box-shadow: var(--knob-shadow);
   cursor: grab;
 }
 input[type=range]:active::-webkit-slider-thumb { cursor: grabbing; }
-.ticks { position: relative; height: 14px; font-size: 10px; color: var(--muted); }
+.ticks { position: relative; height: 15px; font-size: 11px; color: var(--muted); }
 .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+#ticks span::before { content: ""; position: absolute; left: 50%; top: -6px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--scale-dot); }
+#ticks span.on::before { background: var(--scale-dot-on); }
+#ticks span.under::before { visibility: hidden; }
 #ticks span { cursor: pointer; padding: 0 2px; }
 #ticks span:hover { color: var(--fg); }
 .ctxval { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 17px; color: var(--ctx-val); text-shadow: var(--ctx-glow); }
+/* Digits of one width, so the number doesn't shake as it rolls. */
+/* A fixed box, number set to its right edge: the row stays put whatever the value ("4k" … "5.75k"). */
+.ctxval .num { font-variant-numeric: tabular-nums; display: inline-block; min-width: 4.9ch; text-align: right; }
+.ctxval .unit { font-family: inherit; font-weight: 500; font-size: 13px; color: var(--muted); text-shadow: none; }
 
 button {
   font: inherit;
@@ -322,8 +335,7 @@ html { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
 
 footer p { margin: 0; }
 /* The accuracy note sits quietly in the footer: same muted text, a bit smaller. */
-.webapp-notice { margin-top: 22px !important; font-size: 11px; line-height: 1.45; text-align: center; opacity: 0.6; transition: opacity .15s; }
-.webapp-notice:hover { opacity: 1; }
+.webapp-notice { margin-top: 22px !important; font-size: 11px; line-height: 1.45; text-align: center; }
 .webapp-notice a { color: var(--accent-text); }
 .note a { color: var(--accent-text); }
 
@@ -360,10 +372,11 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .bar > i.edge { width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
 .keep-track { position: relative; height: 24px; margin: -4px 1px 6px; cursor: pointer; user-select: none; touch-action: none; }
 .keep-track:focus-visible { outline: 0; }
-.keep-track:focus-visible .lever { outline: 1px solid var(--accent); outline-offset: 2px; }
-.keep-track .lbl { position: absolute; left: -1px; top: 2px; line-height: 20px; color: var(--muted); pointer-events: none; }
-.keep-track .lever { position: absolute; top: 3px; width: 7px; height: 14px; margin-left: -3.5px; border-radius: 2.5px; background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-fg), var(--lever-shadow); cursor: grab; z-index: 1; }
-.keep-track .lever::after { content: ""; position: absolute; left: 2px; top: 2px; width: 1.2px; height: 10px; border-radius: 1px; background: #ffd08a; }
+.keep-track:focus-visible .lever { outline: 2px solid var(--focus); outline-offset: 2px; }
+.keep-track .lbl { position: absolute; left: -1px; top: 2px; line-height: 20px; font-size: 12px; color: var(--muted); pointer-events: none; }
+/* The lever is the context slider's metal knob, narrower: 12 x 18 with a groove. */
+.keep-track .lever { position: absolute; top: -1px; width: 12px; height: 18px; margin-left: -6px; box-sizing: border-box; border: 1px solid var(--knob-border); border-radius: 4px;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), var(--knob-groove) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--knob-bg); box-shadow: var(--knob-shadow); cursor: grab; z-index: 1; }
 .keep-track.drag .lever { cursor: grabbing; }
 /* The paddle is thin; what grabs it is an unseen box around it, 25px wide. */
 .keep-track .lever::before { content: ""; position: absolute; inset: -6px -9px; }
@@ -371,7 +384,7 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 /* The keep-free levers sit on their bar, like the What if lever. Only the
    lever moves up: the track stays on its row under the bar, so the bar's
    per-app hover names still work. */
-.keep-track:not(.wi-track) .lever { top: -13px; }
+.keep-track:not(.wi-track) .lever { top: -17px; }
 
 /* Manual / Auto: a rocker key between the two words. The chosen word gets an
    outer glow, its letters keep their colour. */
@@ -406,7 +419,10 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 }
 .mode-knob:hover { filter: brightness(1.12); }
 .mode, .mode-note, .fold-head, .ctx-row, .ticks, .keep-track { -webkit-user-select: none; user-select: none; }
-.mode-knob:focus,.mode-knob:focus-visible, .mode .toggle-label:focus, .mode .toggle-label:focus-visible { outline: none; }
+.mode-knob:focus:not(:focus-visible), .mode .toggle-label:focus:not(:focus-visible) { outline: none; }
+.mode-knob:focus-visible { border-radius: 50%; }
+/* The words are small: an unseen box around each makes it a 24px target (WCAG 2.5.8). */
+.mode .toggle-label::before { content: ""; position: absolute; inset: -3px -3px; }
 .mode-pointer { position: absolute; inset: 0; transform: rotate(45deg); transition: transform 0.25s ease-out; }
 .mode-pointer::after {
   content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px;
@@ -417,8 +433,10 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .mode .toggle-label { position: absolute; white-space: nowrap; }
 .mode[data-mode="off"] .toggle-label[data-mode="off"] { color: var(--fg); }
 /* Top right of the mode block, beside the knob. */
-.mode-note { margin: 0 0 0 auto; padding-left: 12px; align-self: flex-start; min-width: 0; text-align: right; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.mode-note { margin: 0 0 0 auto; padding-left: 12px; align-self: flex-start; min-width: 0; text-align: left; max-width: 190px; align-self: center; font-size: 12px; line-height: 1.3; color: var(--muted); }
 .ctx-row { align-items: baseline; }
+/* "Context" heads its block like "This machine" heads the memory block (h2 look, line 529). */
+.ctx-row .k { font-family: "Barlow", system-ui, sans-serif; font-size: 14px; font-weight: 600; color: var(--fg-2); }
 /* Off: the context value and the slot's glow go grey. */
 #fit.is-off .ctxval { color: var(--muted); text-shadow: none; }
 #fit.is-off input[type=range] { --slot-coil: linear-gradient(var(--border-strong), var(--border-strong)); --slot-bands: transparent; }
@@ -478,8 +496,8 @@ header h1.wordmark img { width: auto; height: 30px; border-radius: 0; }
 #legendSec { border-bottom: 0; }
 
 /* What if and More details: left-aligned checkbox rows, each on its own line. */
-.whatif-on { position: relative; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; margin: 0 0 6px; }
-.more-on { position: relative; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; margin: 8px 0 0; }
+.whatif-on { position: relative; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; min-height: 24px; margin: -4px 0 2px; }
+.more-on { position: relative; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; cursor: pointer; width: fit-content; min-height: 24px; margin: 4px 0 -4px; }
 /* A hover popup that says what What if is, on the checkbox and on the title once it is on.
    Anchored to the left edge, since the checkboxes sit at the left. */
 .whatif-on[data-tip]::after, .more-on[data-tip]::after, #memTitle[data-tip]::after {
@@ -513,7 +531,7 @@ header h1.wordmark img { width: auto; height: 30px; border-radius: 0; }
 .whatif-on input[type=checkbox]::after, .more-on input[type=checkbox]::after { content: ""; width: 6px; height: 6px; border-radius: 1px; background: var(--ctx-val); transform: scale(0); transition: transform 0.12s ease; }
 .whatif-on input[type=checkbox]:checked, .more-on input[type=checkbox]:checked { border-color: var(--ctx-val); }
 .whatif-on input[type=checkbox]:checked::after, .more-on input[type=checkbox]:checked::after { transform: scale(1); }
-.whatif-on input[type=checkbox]:focus, .more-on input[type=checkbox]:focus { outline: none; }
+.whatif-on input[type=checkbox]:focus:not(:focus-visible), .more-on input[type=checkbox]:focus:not(:focus-visible) { outline: none; }
 
 /* One layout for both themes: flat full-width sections split by a rule
    (no cards: the popup is small and the notice, bars and slider already
@@ -541,7 +559,8 @@ button.ghost:hover { background: var(--ghost-hover); }
 #vramTotal { background: transparent; border: 0; border-radius: 0; padding: 2px 0; width: 3.2ch; min-width: 36px; appearance: textfield; -moz-appearance: textfield; font-weight: 600; }
 #vramTotal::-webkit-inner-spin-button, #vramTotal::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 #vramTotal::placeholder { color: var(--muted); font-weight: 400; opacity: 0.55; }
-#vramTotal:focus { outline: 0; box-shadow: 0 1px 0 var(--accent); }
+#vramTotal { box-shadow: 0 1px 0 var(--border-strong); }
+#vramTotal:focus { outline: 0; box-shadow: 0 2px 0 var(--focus); }
 .pill[hidden] { display: none; }
 /* Room before "GB". */
 #vramTotal { margin-right: 6px; caret-color: var(--fg-2); }
@@ -549,7 +568,7 @@ button.ghost:hover { background: var(--ghost-hover); }
 /* The ordinary thin caret, in a muted text colour. */
 #vramTotal { padding: 2px; width: calc(3ch + 8px); min-width: 0; }
 /* Where the size came from ("typed by you", ...): left of the value, no frame, half-transparent. */
-#vramSrc { border: 0; padding: 0; margin-right: 6px; color: var(--muted); opacity: 0.6; }
+#vramSrc { border: 0; padding: 0; margin-right: 6px; color: var(--muted); }
 #vramSrc.ok, #vramSrc.warn { color: var(--muted); }
 
 /* No size of this machine's own (VRAM not detected or set): the imagined range fills the whole bar, from the left. */
@@ -561,3 +580,9 @@ button.ghost:hover { background: var(--ghost-hover); }
 .tips-off [data-tip]::after, .tips-off .vram-tip { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
 
 #legendReach[title]:not([title=""]) { cursor: help; }
+
+/* No VRAM size yet: the bar is an empty, hatched slot, not a full "free" block. */
+.bar.unknown { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--border) 4px 5px), var(--well); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.bar.unknown > i { display: none; }
+/* The free amount wears the bar's "free" colour, so the dark block reads as free right where the number is. */
+.amt.free::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--bar-free); vertical-align: 0; }
