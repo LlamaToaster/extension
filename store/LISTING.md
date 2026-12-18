@@ -13,7 +13,7 @@ Images: `store/media/` (regenerate with `node store/make-media.mjs`).
 
 **Name** (from the manifest; keep as is): `LlamaToaster`
 
-**Summary** (taken from the manifest `description`; limit 132 characters, this one is 113):
+**Summary** (taken from the manifest `description`; limit 132 characters, this one is 116):
 
 ```
 Marks every GGUF quant on Hugging Face for your rig and context. Know it fits before you download tens of gigabytes.
