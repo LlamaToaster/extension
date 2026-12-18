@@ -13,10 +13,10 @@ Images: `store/media/` (regenerate with `node store/make-media.mjs`).
 
 **Name** (from the manifest; keep as is): `LlamaToaster`
 
-**Summary** (taken from the manifest `description`; limit 132 characters, this one is 117):
+**Summary** (taken from the manifest `description`; limit 132 characters, this one is 129):
 
 ```
-Will this GGUF model run on your PC? See on Hugging Face how many layers fit in VRAM and what context you can afford.
+Marks every GGUF quant on Hugging Face for your GPU, free memory and context. Know it fits before you download tens of gigabytes.
 ```
 
 **Category:** Productivity → Tools (a general-audience category; Developer Tools undersells it). If the dashboard lists categories differently, pick "Tools".  **Language:** English
