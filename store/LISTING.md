@@ -34,8 +34,7 @@ Will this local AI model actually run on your computer? Find out on the Hugging 
 Stop downloading 20 GB to find out it crashes with out-of-memory, or quietly slows down because part of the model spilled from VRAM into RAM.
 
 ▶ THE MARKS, FROM BEST TO WORST
-• All layers on the GPU, at the model's maximum context
-• All layers on the GPU, at your context
+• All layers on the GPU
 • All layers on the GPU, with the MoE experts in RAM
 • Partial offload: half or more of the layers on the GPU
 • Partial offload: under half of the layers on the GPU
@@ -81,11 +80,11 @@ Open source (MIT): github.com/LlamaToaster/extension
 | Slot | File | Size |
 |---|---|---|
 | Store icon | `media/icon-128.png` | 128×128 |
-| Screenshots (1–4) | `media/screenshot-1-hf-page.png` … `screenshot-4-privacy.png` | 1280×800 |
+| Screenshots (1–5) | `media/screenshot-1-hf-page.png` … `screenshot-5-privacy.png` | 1280×800 |
 | Small promo tile (required) | `media/promo-small-440x280.png` | 440×280 |
 | Marquee promo tile (optional) | `media/promo-marquee-1400x560.png` | 1400×560 |
 
-Screenshot order and what each shows: 1 the marks on a Hugging Face page; 2 the quant chips close up with the legend; 3 the popup's "This machine" panel (real values from an RX 6600 XT / Ryzen 5 5600X machine, VRAM measured through the worker); 4 privacy. Screenshots 1–3 are real captures; the captions are added around them. Screenshot 3 predates v0.1.5: it shows the old Manual/Auto switch and the Memory speed row, which has since been removed. Retake it from the current popup. The Hugging Face page in screenshot 1 is `unsloth/gemma-3-12b-it-GGUF`.
+Screenshot order and what each shows: 1 hero view on `unsloth/gemma-4-26B-A4B-it-GGUF` with the GGUF panel, open `More details` hover tooltip (layers, MoE experts, KV cache, VRAM/RAM), and 3-step summary; 2 clean GGUF panel close-up alongside the visual toast-mark legend; 3 current v0.2.1 popup ("This machine": `Off / Manual / Auto` knob, RAM/VRAM bars, `Keep free`, measured via worker); 4 "What if I had more?" hardware simulator (`64 GB RAM · 2× yours`, `24 GB VRAM · 3× yours`); 5 privacy & open-source cards. Regenerate everything with `node store/make-media.mjs`.
 
 ## 3. Privacy practices tab
 
