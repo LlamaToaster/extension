@@ -223,7 +223,7 @@ export interface MemoryPicture {
 }
 
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
-export type SavedVram = { mib: number; source: VramSource } | null;
+export type SavedVram = { mib: number; source: VramSource; pinned?: boolean } | null;
 
 export function memoryPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {
   const found = realPicture(gpu, ram, s, helper, saved);
@@ -252,7 +252,9 @@ export function whatIfPicture(real: MemoryPicture, s: Settings): MemoryPicture {
 function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null, saved: SavedVram): MemoryPicture {
   const ramTotal = ram?.totalMib ?? null;
   const ramAvail = ram?.availableMib ?? null;
-  if (helper && !s.cpuOnly && s.unifiedOverride == null) {
+  // Manual: the typed size beats the helper's measured dedicated VRAM (shared memory has no size to type).
+  const pinned = !!saved?.pinned && !!helper && !helper.integrated && helper.vendor !== "Apple" && !!gpu && !gpu.noGpu;
+  if (helper && !pinned && !s.cpuOnly && s.unifiedOverride == null) {
     const base = { ramTotalMib: ramTotal, ramAvailableMib: ramAvail, vramUnknown: false, measured: true };
     if (helper.integrated || helper.vendor === "Apple") {
       // Integrated GPUs run from the shared pool the OS gives them
@@ -317,8 +319,9 @@ function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settin
   // heaps, developer features flag) when there is one; otherwise the size
   // remembered for this card (a reading from before, a Hugging Face profile
   // entry, or the size the user typed). Nothing is guessed from the name.
-  const browserTotal = gpu.vramMib ?? null;
-  const total = browserTotal ?? saved?.mib ?? null;
+  // In Manual the typed size wins over the browser's reading too; none typed yet means unknown.
+  const browserTotal = saved?.pinned ? null : (gpu.vramMib ?? null);
+  const total = saved?.pinned ? (saved.mib > 0 ? saved.mib : null) : (browserTotal ?? saved?.mib ?? null);
   if (total == null) return { kind: "vram", deviceTotalMib: 0, deviceFreeMib: 0, ramTotalMib: ramTotal, ramAvailableMib: ramAvail, vramUnknown: true, measured: false };
   return {
     kind: "vram",

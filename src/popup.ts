@@ -11,7 +11,7 @@ import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
 import { memoryScale } from "./fit";
 import { THEME_KEY, applyTheme, readTheme, saveTheme, type Theme } from "./theme";
 import { browserFor, flagsPageUrl } from "./flags";
-import { getVramStore, rememberVram, savedVram, setManualVram, type VramSource } from "./vramMemory";
+import { getVramStore, rememberVram, savedVram, setManualVram, setVramMode, vramKey, vramMode, type VramSource, type VramStore } from "./vramMemory";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const gb = (mib: number, digits = 1) => `${(mib / 1024).toFixed(digits)} GiB`;
@@ -83,6 +83,16 @@ function cardName(): string | null {
   return gpu?.name ?? helper?.name ?? null;
 }
 
+/** What Auto would use, named for its entry while Manual is on. */
+function autoSourceLabel(store: VramStore): string {
+  if (helper && !helper.integrated && helper.vendor !== "Apple") return "measured";
+  if (gpu?.vramMib != null) return "read by the browser";
+  const key = vramKey(cardName());
+  const records = key ? store[key] : undefined;
+  const found = records && (["worker", "browser", "hf"] as const).find((x) => (records[x]?.mib ?? 0) > 0);
+  return found ? SAVED_PILL[found] : "not found";
+}
+
 /** How a remembered size is named in the pill and in the note. */
 const SAVED_PILL: Record<VramSource, string> = {
   worker: "remembered · worker",
@@ -142,7 +152,9 @@ function helperReason(r: HelperResult | null): string {
 async function renderMemory() {
   const ram = await readRam();
   // "This machine" always shows the real one; the what-if box shows the imagined one.
-  const saved = savedVram(await getVramStore(), cardName());
+  const store = await getVramStore();
+  const saved = savedVram(store, cardName());
+  const mode = vramMode(store, cardName());
   const mem = memoryPicture(gpu, ram, { ...settings, whatIf: false }, helper, saved);
   void rememberLive(mem);
   const llamaRam = ram ? Math.min(helperRes?.ok ? helperRes.reading.llamaRamMib : 0, ram.totalMib - ram.availableMib) : 0;
@@ -163,12 +175,17 @@ async function renderMemory() {
   if (mem.kind === "vram" && vram != null) parts("gpu", `${name} · ${size(vram)}`);
   else parts("gpu", name);
 
-  // The size input shows only when it's needed: unknown card or a size set manually.
+  // The size input shows only when it's needed: Manual, an unknown card, or Auto with only a typed size.
   const totalInput = $<HTMLInputElement>("vramTotal");
-  const typing = mem.kind === "vram" && (mem.vramUnknown || saved?.source === "manual");
+  const typing = mem.kind === "vram" && (mode === "manual" || mem.vramUnknown || saved?.source === "manual");
   $("vramInput").hidden = !typing;
   $("vramAvail").hidden = typing;
-  $("vramSrc").hidden = false;
+  // Auto / Manual for dedicated VRAM; the Auto entry names the source, so the pill would repeat it.
+  const modeSel = $<HTMLSelectElement>("vramMode");
+  const choosing = mem.kind === "vram";
+  modeSel.hidden = !choosing;
+  (modeSel.previousElementSibling as HTMLElement).hidden = !choosing;
+  $("vramSrc").hidden = choosing;
   if (document.activeElement !== totalInput) totalInput.value = vram != null ? String(+(vram / 1024).toFixed(1)) : "";
   const src = $("vramSrc");
   src.textContent = mem.measured
@@ -179,6 +196,10 @@ async function renderMemory() {
         ? SAVED_PILL[mem.totalFromSaved]
         : "enter";
   src.className = `pill${mem.vramUnknown ? " warn" : mem.measured || mem.totalFromBrowser ? " ok" : ""}`;
+  if (choosing) {
+    $("vramModeAuto").textContent = `Auto · ${mode === "manual" ? autoSourceLabel(store) : src.textContent === "enter" ? "not found" : src.textContent}`;
+    if (document.activeElement !== modeSel) modeSel.value = mode;
+  }
 
   renderLegend(mem);
 
@@ -684,6 +705,10 @@ async function main() {
   $<HTMLInputElement>("vramTotal").addEventListener("input", (e) => {
     const el = e.target as HTMLInputElement;
     if (parseFloat(el.value) > 999) el.value = "999";
+  });
+  $<HTMLSelectElement>("vramMode").addEventListener("change", (e) => {
+    const mode = (e.target as HTMLSelectElement).value === "manual" ? "manual" : "auto";
+    void setVramMode(cardName(), mode).then(() => renderMemory());
   });
   $<HTMLInputElement>("vramTotal").addEventListener("change", (e) => {
     const v = Math.min(999, parseFloat((e.target as HTMLInputElement).value));
