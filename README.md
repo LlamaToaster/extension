@@ -16,23 +16,32 @@ The "Hardware compatibility" heading above the GGUF quants becomes **"Will it fi
 - In Manual mode, a repo you checked before shows its marks again when you reload the page, straight from the cache: nothing is downloaded, and files not read yet wait for the toaster.
 - While the headers are read, the toaster's dial turns and the line says how far it is ("Toasting… read 2 of 26 quants"). When done it reads "Checked for this machine. Click to check again."
 - Under it: what the model is (`Dense` or `MoE`, layer count, **max context**, from the header) and a **context slider** on the page. It is the same setting as the popup's slider; moving either moves the other, and every chip is re-marked at once. A **More details** checkbox (the same setting as the popup's) turns the hover text from a one-line headline into every figure of the fit.
-- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the verdict (Full GPU offload, Partial GPU offload, Fits in memory, Not enough memory). With **More details** on, a table follows: layers and experts on the GPU and in RAM, then the memory in GB, split into weights, KV cache, compute buffer and other buffers, with each device's total used against its limit. On unified memory, or with no GPU, it is one Memory column. MTP heads and DFlash, DSpark and EAGLE3 drafts are not models: they get Hugging Face-style badges instead of a mark and nothing is read for them.
+- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the verdict (Full GPU offload, Partial GPU offload, Fits in memory, Not enough memory). With **More details** on, a table follows: layers and experts on the GPU and in RAM, then the memory in GB, split into weights, KV cache, compute buffer and other buffers, with each device's total used against its limit. On unified memory, or with no GPU, it is one Memory column. Notes under Model and Context name what the fit also counts: an MTP head the file keeps, an engram (a lookup table read row by row, so only the part your context touches sits in RAM). MTP heads and DFlash, DSpark and EAGLE3 drafts are not models: they get Hugging Face-style badges instead of a mark and nothing is read for them.
 - **A memory notice** under the quant list says how far to trust the marks, in one of three colours: green when the memory used for the fit is free right now, yellow when only part of it is (or when free VRAM can't be read, so the whole card counts as free), red when no safety margin is kept. It stays hidden until the memory has been read. **Hide** on the notice, or "Hide memory notices" in the popup, turns it off.
 
 ### The marks
 
-The scale depends on the machine. A GPU with its own VRAM, or fast unified memory (Apple silicon, Strix Halo, GB10), is graded 0 to 5:
+The scale depends on the machine, and the context is the one you picked in the popup. A mark never asks whether the model's maximum context would also fit.
+
+A GPU with its own VRAM is graded 0 to 4:
 
 | Grade | Meaning |
 |---|---|
-| 5 | All layers on the GPU at the model's maximum context |
-| 4 | All layers on the GPU at your context |
+| 4 | All layers on the GPU (golden toast) |
 | 3 | All layers on the GPU, MoE experts in RAM (MoE models only) |
 | 2 | Partial offload: half the layers or more on the GPU |
 | 1 | Partial offload: under half the layers on the GPU |
-| 0 | Not enough memory |
+| 0 | Not enough memory (a burnt slice with a cross) |
 
-CPU-only machines and integrated GPUs on ordinary DDR (where the GPU barely helps decoding) are graded on RAM alone: 2 fits in RAM at the maximum context, 1 fits at your context, 0 not enough memory. The popup has a **What the marks mean** legend that shows the scale in use.
+Fast unified memory (Apple silicon, Strix Halo, GB10) has three grades, because the GPU can take most of the one pool: a split never leaves less than half the layers on it, and "experts in RAM" is not a separate case. Its marks are their own, so you can tell the machine class at a glance.
+
+| Mark | Meaning |
+|---|---|
+| Golden toast over slice 2 | All layers on the GPU |
+| Slice 2 alone | Partial offload: some layers on the CPU |
+| Burnt slice with a cross | Not enough memory |
+
+An integrated GPU on ordinary DDR (Intel, Radeon 780M, Snapdragon X) barely helps decoding, so placement is not graded: one golden slice means it fits, a cross means it does not. With no GPU, one slice 3 means it fits in RAM, a cross means it does not. A model that has not been checked yet gets a faint outline with a question mark. The popup has a **What the marks mean** legend that shows the scale of the machine in use.
 
 ![Quant chips with their marks](store/media/screenshot-2-marks.png)
 
