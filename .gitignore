@@ -9,3 +9,5 @@ dist.crx
 store/build/
 llamatoaster-extension.zip
 dist-web/
+# Local screenshots and recordings
+/screenshots/
