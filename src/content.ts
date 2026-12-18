@@ -15,7 +15,7 @@ import { fetchHfVramMib, hfCheckDue, signedInUsername } from "./hfProfile";
 import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
-import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
+import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
 import { mapChipFiles, mapChipsBySize } from "./fileMap";
 import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
@@ -395,7 +395,7 @@ function buildInfo(): ModelInfo {
   slider.addEventListener("change", () => flushCtxSave());
   // The dot under the handle is found from the scale's width: 0 until the block is on the page,
   // and it changes with the page. Repaint when it does.
-  new ResizeObserver(() => paintSlider(info)).observe(ticks);
+  new ResizeObserver(() => { thinTicks(ticks, "lt-quiet"); paintSlider(info); }).observe(ticks);
   // Not activeElement: the slider keeps focus after a drag, which froze it against changes from the popup.
   slider.addEventListener("pointerdown", () => (sliderDragging = true));
   for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { sliderDragging = false; });
@@ -525,6 +525,7 @@ function renderInfo(p: PageState) {
     const maxPos = maxCtx ? Math.max(1, sliderFromCtx(maxCtx)) : CTX_SLIDER_MAX;
     info.slider.max = String(maxPos);
     setHtml(info.ticks, ticksHtml(maxPos)); // built from constants only
+    thinTicks(info.ticks, "lt-quiet");
   }
   paintSlider(info);
 }
