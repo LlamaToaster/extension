@@ -81,6 +81,22 @@ describe("memoryPicture: where the VRAM total comes from", () => {
     expect(typed.deviceTotalMib).toBe(4096);
     expect(typed.totalFromSaved).toBe("manual");
   });
+  it("in Manual the typed size beats the browser's reading and the helper's measurement", () => {
+    const typed = { mib: 12288, source: "manual" as const, pinned: true };
+    const m = memoryPicture(gpu, ram, DEFAULT_SETTINGS, null, typed);
+    expect(m.deviceTotalMib).toBe(12288);
+    expect(m.totalFromBrowser).toBe(false);
+    expect(m.totalFromSaved).toBe("manual");
+    const card = { name: "AMD Radeon RX 6600 XT", vendor: "AMD", integrated: false, dedicatedTotalMib: 8192, dedicatedUsedMib: 1000, sharedTotalMib: null, sharedUsedMib: null } as HelperGpu;
+    const h = memoryPicture(gpu, ram, DEFAULT_SETTINGS, card, typed);
+    expect(h.measured).toBe(false);
+    expect(h.deviceTotalMib).toBe(12288);
+    expect(h.deviceFreeMib).toBe(12288);
+  });
+  it("in Manual with nothing typed yet the total is unknown", () => {
+    const m = memoryPicture(gpu, ram, DEFAULT_SETTINGS, null, { mib: 0, source: "manual", pinned: true });
+    expect(m.vramUnknown).toBe(true);
+  });
   it("with nothing read and nothing remembered, the total stays unknown", () => {
     const m = memoryPicture(noBrowser, ram, DEFAULT_SETTINGS);
     expect(m.vramUnknown).toBe(true);

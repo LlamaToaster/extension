@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { savedVram, vramKey, type VramStore } from "./vramMemory";
+import { savedVram, vramKey, vramMode, type VramStore } from "./vramMemory";
 
 describe("vramKey", () => {
   it("keys a card by its name, so vendor words and laptop marks don't split it", () => {
@@ -29,5 +29,17 @@ describe("savedVram", () => {
     expect(savedVram({}, "AMD Radeon RX 6600 XT")).toBeNull();
     expect(savedVram({ [key]: { manual: { mib: 0, at: 1 } } }, "AMD Radeon RX 6600 XT")).toBeNull();
     expect(savedVram({}, null)).toBeNull();
+  });
+  it("in Manual uses only the typed size, and keeps the others for Auto", () => {
+    const store: VramStore = { [key]: { hf: { mib: 8192, at: 1 }, manual: { mib: 12288, at: 2 }, mode: "manual" } };
+    expect(savedVram(store, "AMD Radeon RX 6600 XT")).toEqual({ mib: 12288, source: "manual", pinned: true });
+    delete store[key]!.mode;
+    expect(savedVram(store, "AMD Radeon RX 6600 XT")).toEqual({ mib: 8192, source: "hf" });
+  });
+  it("in Manual with nothing typed yet gives no size, so the field asks for one", () => {
+    const store: VramStore = { [key]: { hf: { mib: 8192, at: 1 }, mode: "manual" } };
+    expect(savedVram(store, "AMD Radeon RX 6600 XT")).toEqual({ mib: 0, source: "manual", pinned: true });
+    expect(vramMode(store, "AMD Radeon RX 6600 XT")).toBe("manual");
+    expect(vramMode(store, "NVIDIA GeForce RTX 3060")).toBe("auto");
   });
 });
