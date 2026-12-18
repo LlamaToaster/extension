@@ -1006,6 +1006,38 @@ document.querySelector(".hero-mascot")?.addEventListener("click", (e) => e.curre
   }
 })();
 
+/* ---------- Optional local helper install command ---------- */
+(() => {
+  const cmdEl = $("helper-cmd");
+  const copyBtn = $("helper-copy");
+  if (!cmdEl || !copyBtn) return;
+  const CMDS = {
+    win: "irm https://llamatoaster.com/helper.ps1 | iex",
+    unix: "curl -fsSL https://llamatoaster.com/helper.sh | sh",
+  };
+  let cur = /Win/i.test(navigator.userAgent) ? "win" : "unix";
+  const setOs = (os) => {
+    cur = os === "unix" ? "unix" : "win";
+    cmdEl.textContent = CMDS[cur];
+    for (const b of document.querySelectorAll("[data-helper-os]")) {
+      b.setAttribute("aria-selected", String(b.dataset.helperOs === cur));
+    }
+  };
+  setOs(cur);
+  for (const b of document.querySelectorAll("[data-helper-os]")) {
+    b.addEventListener("click", () => setOs(b.dataset.helperOs));
+  }
+  let timer = null;
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(CMDS[cur]);
+      copyBtn.textContent = "Copied";
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; copyBtn.textContent = "Copy"; }, 1800);
+    } catch {}
+  });
+})();
+
 // The dot under the handle is found from the scale's width, which changes with the window.
 new ResizeObserver(() => paintDots($("ctx-ticks"), ctx, 11, "lt-on", "lt-under")).observe($("ctx-ticks"));
 new ResizeObserver(() => paintDots($("ctx-live-ticks"), live, 11, "on", "under")).observe($("ctx-live-ticks"));

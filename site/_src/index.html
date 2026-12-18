@@ -82,7 +82,7 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
 
 <!-- ============ HERO ============ -->
 <section class="hero wrap" id="top" aria-labelledby="hero-title">
-  <h1 id="hero-title">Even a toaster <span class="h1-line">can run&nbsp;AI.</span> <span class="h1-sub">Pick the right slice. Set the right heat.</span></h1>
+  <h1 id="hero-title">You can run AI on your&nbsp;hardware. <span class="h1-line">Even if it’s a&nbsp;toaster.</span> <span class="h1-sub">Pick the right slice. Set the right heat.</span></h1>
   <div class="hero-side">
     <p class="lede">Hugging Face holds millions of GGUF files. Which model, which quant? LlamaToaster reads the file itself, right on the model page, and marks every quant for your machine, the memory that’s free right now<a class="fn-ref" href="#fn-free" aria-describedby="fn-free"><span aria-hidden="true">*</span><span class="sr-only">Note</span></a> and the context you need. Before you download 25&nbsp;GB.</p>
     <div class="cta-row">
@@ -90,7 +90,7 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
       <a class="btn btn-ghost" href="#in-context">How it works</a>
     </div>
     <p class="fine">Free and open source. For desktop Chrome, Edge and Brave.</p>
-    <p class="fine footnote" id="fn-free"><span aria-hidden="true">*</span> Read by an optional local helper. Without it, the whole card counts as free.</p>
+    <p class="fine footnote" id="fn-free"><span aria-hidden="true">*</span> Read by an optional <a href="#dirty-memory">local helper</a>. Without it, the whole card counts as free.</p>
   </div>
 
   <figure class="hero-demo" aria-label="A simulation of LlamaToaster on a Hugging Face model page">
@@ -261,8 +261,18 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
       <li><strong>Your hardware, found for you.</strong> Browsers don’t tell a page how much memory a computer has. LlamaToaster takes it from the GPU in your Hugging Face profile, Chrome’s WebGPU Developer Features flag or the local helper.</li>
       <li><strong>Keep free.</strong> You choose how much memory the model must leave to the OS and your other apps, or keep exactly what they hold right now.</li>
       <li><strong>Apple silicon.</strong> Counts the share of memory Metal lets the GPU use, not all of it.</li>
-      <li><strong>Optional local helper.</strong> Reads real free VRAM and the apps holding it. Without it, LlamaToaster says it can’t see free VRAM. It’s on <a href="https://github.com/LlamaToaster/LlamaToaster" target="_blank" rel="noopener">GitHub</a>.</li>
+      <li><strong>Optional local helper.</strong> Reads real free VRAM and the apps holding it — read-only, offline, no account or background service. Without it, LlamaToaster says it can’t see free VRAM. <a href="https://github.com/LlamaToaster/extension/tree/main/helper" target="_blank" rel="noopener">Source on GitHub</a>.</li>
     </ul>
+    <div class="device helper-install" aria-label="Install the optional local helper">
+      <div class="helper-bar">
+        <div class="helper-tabs" role="tablist" aria-label="Operating system">
+          <button type="button" class="helper-tab" data-helper-os="win" role="tab" aria-selected="true">Windows (PowerShell)</button>
+          <button type="button" class="helper-tab" data-helper-os="unix" role="tab" aria-selected="false">macOS / Linux</button>
+        </div>
+        <button type="button" class="helper-copy" id="helper-copy">Copy</button>
+      </div>
+      <pre class="mono helper-pre"><code id="helper-cmd">irm https://llamatoaster.com/helper.ps1 | iex</code></pre>
+    </div>
   </div>
   <div class="p-visual">
     <div class="device membox" id="membox">
@@ -321,7 +331,7 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
 <section class="pillar wrap" id="zero" aria-labelledby="p5-title">
   <div class="p-copy">
     <h2 id="p5-title">No account. No ads. No servers of ours.</h2>
-    <p>LlamaToaster talks to Hugging Face and nothing else. The optional free-memory helper is a program on your own computer, and the extension reaches it without the network. There is no sign-up, no analytics and no affiliate tab. The code is MIT-licensed and on GitHub.</p>
+    <p>LlamaToaster talks to Hugging Face and nothing else. The optional <a href="#dirty-memory">free-memory helper</a> is a program on your own computer, and the extension reaches it without the network. There is no sign-up, no analytics and no affiliate tab. The code is MIT-licensed and on GitHub.</p>
     <p><a class="text-link" href="https://github.com/LlamaToaster/extension" target="_blank" rel="noopener">Read the source</a> <a class="text-link" href="https://github.com/LlamaToaster/extension/blob/main/store/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy policy</a></p>
   </div>
   <div class="p-visual">
@@ -384,7 +394,7 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
       <p class="status"><span class="step" aria-hidden="true">3</span><span class="sr-only">Step 3: </span>Coming soon</p>
       <h3>Run</h3>
       <p>Your own local server, as easy as it gets. Point any app at it, see what it uses, and retune it as your work and your machine change.</p>
-      <p class="where">Use. Monitor. Tune. <span class="muted-word">Repeat.</span></p>
+      <p class="where">Use. Monitor. Tune. <span class="again">Repeat.</span></p>
     </li>
   </ol>
   <p class="family-follow">Optimize and Run are on the way. <a class="text-link" href="https://llamatoaster.com" target="_blank" rel="noopener">Follow at llamatoaster.com</a></p>
@@ -465,13 +475,14 @@ try{var q=new URLSearchParams(location.search),d=document.documentElement,s=q.ge
     <!--@REVIEW--><nav class="sitemap only-pages" aria-label="Sitemap">
       <div><h3>Products</h3><a href="#top">Extension</a><a href="#family-optimize">Optimize</a><a href="#family-run">Run</a></div>
       <div><h3>Learn</h3><a href="#faq">Docs</a><a href="#header-physics">Accuracy</a><a href="#faq">Blog</a></div>
-      <div><h3>Project</h3><a href="https://github.com/LlamaToaster" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/LlamaToaster/extension/blob/main/store/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy</a><a href="https://github.com/LlamaToaster/extension/issues" target="_blank" rel="noopener">Support</a></div>
+      <div><h3>Project</h3><a href="https://github.com/LlamaToaster" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/LlamaToaster/extension/blob/main/store/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy</a><a href="https://github.com/LlamaToaster/extension/issues" target="_blank" rel="noopener">Support</a><a href="#dirty-memory">Local helper</a></div>
     </nav><!--@/REVIEW-->
 
     <nav class="foot-links not-pages" aria-label="Footer">
       <a href="https://github.com/LlamaToaster/extension" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/LlamaToaster/extension/blob/main/store/PRIVACY_POLICY.md" target="_blank" rel="noopener">Privacy</a>
       <a href="https://github.com/LlamaToaster/extension/issues" target="_blank" rel="noopener">Support</a>
+      <a href="#dirty-memory">Local helper</a>
     </nav>
   </div>
 </footer>

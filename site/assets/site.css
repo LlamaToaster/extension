@@ -43,6 +43,7 @@
   --muted: var(--ash);
   --accent: var(--amber);
   --accent-text: var(--amber);
+  --accent-2: #8fcf8a;        /* second accent: soft green, same lightness as amber (OKLCH L .79) */
   --accent-ink: #1a1305;
   --btn-bg: var(--amber);
   --btn-fg: #1a1305;
@@ -79,6 +80,7 @@
   --muted: #66666e;
   --accent: #f5a623;
   --accent-text: #9a5a0c;
+  --accent-2: #2f6f3a;         /* 6.1:1 on white, 5.6:1 on #f6f5f3 */
   --btn-bg: #000;
   --btn-fg: #fff;
   --btn-hover: #2b2b2b;
@@ -337,7 +339,6 @@ p { text-wrap: pretty; }
 @media (min-width: 64rem) {
   .review .rv-h1 { display: flex; }
   :root[data-h1="one"] .hero h1, :root[data-h1="one"][data-style] .hero h1 { max-width: none; }
-  :root[data-h1="one"] .h1-line { display: inline; }
   :root[data-h1="one"] .h1-sub { max-width: none; }
 }
 /* Between tablet and Full HD the mascot would touch the end of the longer line. */
@@ -1121,6 +1122,7 @@ button.hf-q:focus-visible { outline: 2px solid #f5a623; outline-offset: 1px; }
   --muted: #76767c;
   --accent: #f5a623;
   --accent-text: #9a5a0c;
+  --accent-2: #2f6f3a;
   --btn-bg: #1d1d1f;
   --btn-fg: #fff;
   --btn-hover: #3a3a3d;
@@ -1247,7 +1249,8 @@ button.hf-q:focus-visible { outline: 2px solid #f5a623; outline-offset: 1px; }
   .btn:hover { transform: none; }
 }
 
-.product .where .muted-word { color: var(--muted); }
+/* "Repeat." closes the loop in the second accent, green against the amber of the line. */
+.product .where .again { color: var(--accent-2); }
 
 /* ---------- Review fixes (December 2026) ---------- */
 /* Pointer targets of at least 24px around the small controls, without moving anything. */
@@ -1283,3 +1286,14 @@ button.hf-q:focus-visible { outline: 2px solid #f5a623; outline-offset: 1px; }
 
 /* The free amount wears the bar's "free" colour, as in the popup. */
 .mem-row strong::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--bar-free); }
+
+/* Standalone local helper terminal command in Pillar 3 (uses .device night tokens in every style). */
+.helper-install { margin-top: 1rem; padding: 0; overflow: hidden; }
+.helper-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .6rem; border-bottom: 1px solid var(--seam); background: var(--loaf); }
+.helper-tabs { display: flex; gap: .25rem; flex-wrap: wrap; }
+.helper-tab { background: none; border: 0; padding: .2rem .55rem; font: inherit; font-size: .8125rem; color: var(--ash); cursor: pointer; border-radius: 4px; }
+.helper-tab:hover { color: var(--crumb); }
+.helper-tab[aria-selected="true"] { color: var(--amber); background: var(--loaf-2); font-weight: 500; }
+.helper-copy { background: none; border: 1px solid var(--seam-2); padding: .2rem .65rem; font: inherit; font-size: .8125rem; color: var(--crumb-2); cursor: pointer; border-radius: 4px; }
+.helper-copy:hover { border-color: var(--amber); color: var(--amber); }
+.helper-pre { margin: 0; padding: .7rem .85rem; font-size: .8125rem; line-height: 1.45; color: var(--crumb); background: var(--well); overflow-x: auto; white-space: pre-wrap; word-break: break-all; -webkit-user-select: all; user-select: all; }
