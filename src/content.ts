@@ -7,6 +7,7 @@
 // every chip is marked at once. Settings live in the extension popup.
 
 import toasterSvg from "virtual:toaster-svg";
+import { ctxRoller } from "./ctxTween";
 import { deviceBudget, deviceInUseMib, evaluateFit, ramInUseMib, ramMarginSetting, type FitAnswer } from "./fit";
 import { detectGpu, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
 import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore } from "./vramMemory";
@@ -20,6 +21,9 @@ import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { isRateLimitMessage } from "./rateLimit";
+
+// The rolling context value under each page's toaster (paintSlider).
+const valueRollers = new WeakMap<HTMLElement, (ctx: number, instant?: boolean) => void>();
 
 /** Hugging Face's dark theme puts a "dark" class on <html>. */
 function pageIsDark(): boolean {
@@ -183,6 +187,8 @@ function badgeChip(c: Chip, tag: AuxTag) {
   const shown = badge;
   c.button.onmouseenter = () => showTip(shown);
   c.button.onmouseleave = hideTip;
+  c.button.onfocus = () => { if (c.button.matches(":focus-visible")) showTip(shown); };
+  c.button.onblur = hideTip;
 }
 
 // ---------------------------------------------------------------- marks
@@ -224,6 +230,7 @@ function renderChip(c: Chip) {
   const m = c.mark;
   if (!page?.ready || c.state === "idle" || c.state === "pending" || c.state === "skipped") {
     m.remove();
+    if (!c.button.querySelector(".lt-badge")) c.button.onfocus = c.button.onblur = null;
     return;
   }
   m.className = "lt-mark";
@@ -240,6 +247,12 @@ function renderChip(c: Chip) {
   }
   m.onmouseenter = () => showTip(m);
   m.onmouseleave = hideTip;
+  // The bread mark is a picture: say its verdict to screen readers (it joins the chip's name),
+  // and show the same tip when the chip gets keyboard focus, not only on hover.
+  m.setAttribute("role", "img");
+  m.setAttribute("aria-label", c.state === "error" ? `LlamaToaster: ${m.dataset.tip}` : `LlamaToaster: ${c.answer ? tipText(c.answer, false) : ""}`);
+  c.button.onfocus = () => { if (c.button.matches(":focus-visible")) showTip(m); };
+  c.button.onblur = hideTip;
   if (!m.isConnected) c.button.insertBefore(m, c.button.firstChild);
 }
 
@@ -380,6 +393,9 @@ function buildInfo(): ModelInfo {
     if (!reevalFrame) reevalFrame = requestAnimationFrame(() => ((reevalFrame = 0), reevaluate()));
   });
   slider.addEventListener("change", () => flushCtxSave());
+  // The dot under the handle is found from the scale's width: 0 until the block is on the page,
+  // and it changes with the page. Repaint when it does.
+  new ResizeObserver(() => paintSlider(info)).observe(ticks);
   // Not activeElement: the slider keeps focus after a drag, which froze it against changes from the popup.
   slider.addEventListener("pointerdown", () => (sliderDragging = true));
   for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { sliderDragging = false; });
@@ -517,7 +533,25 @@ function paintSlider(info: ModelInfo) {
   const ctx = info.maxCtx ? Math.min(settings.ctx, info.maxCtx) : settings.ctx;
   if (!sliderDragging) info.slider.value = String(sliderFromCtx(ctx));
   info.slider.style.setProperty("--frac", String(Number(info.slider.value) / Number(info.slider.max)));
-  info.value.textContent = `${ctxLabel(ctx)} tokens${info.maxCtx && settings.ctx > info.maxCtx ? " (model maximum)" : ""}`;
+  // The scale dots under the slot: lit up to the chosen context; the one the handle stands over hides (the handle is 22px wide; its centre runs 12px … W - 12px).
+  const shown = ctxFromSlider(Number(info.slider.value));
+  const knob = 12 + (info.ticks.clientWidth - 24) * (Number(info.slider.value) / Number(info.slider.max));
+  for (const s of info.ticks.querySelectorAll<HTMLElement>("span")) {
+    s.classList.toggle("lt-on", Number(s.dataset.ctx) <= shown);
+    s.classList.toggle("lt-under", Math.abs(s.offsetLeft - knob) < 11);
+  }
+  // The number rolls to each new size (ctxTween.ts) instead of jumping.
+  let roll = valueRollers.get(info.value);
+  if (!roll) {
+    const el = info.value;
+    // The number sits in a box of fixed width (content.css), so the words after it never shift.
+    roll = ctxRoller((c) => {
+      const num = Object.assign(document.createElement("span"), { className: "lt-num", textContent: ctxLabel(c) });
+      el.replaceChildren(num, ` tokens${info.maxCtx && settings.ctx > info.maxCtx ? " (model maximum)" : ""}`);
+    });
+    valueRollers.set(el, roll);
+  }
+  roll(ctx);
 }
 
 /** Turn the dial while reading; when done it finishes its turn and stops where it started.
@@ -697,7 +731,7 @@ function teardown() {
   for (const c of page.chips) {
     c.mark.remove();
     c.button.querySelector(".lt-badge")?.remove();
-    c.button.onmouseenter = c.button.onmouseleave = null;
+    c.button.onmouseenter = c.button.onmouseleave = c.button.onfocus = c.button.onblur = null;
   }
   page.bar?.root.remove();
   page.bar?.info.root.remove();
