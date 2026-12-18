@@ -278,6 +278,8 @@ input[type=range]:active::-webkit-slider-thumb { cursor: grabbing; }
 #ticks span::before { content: ""; position: absolute; left: 50%; top: -6px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--scale-dot); }
 #ticks span.on::before { background: var(--scale-dot-on); }
 #ticks span.under::before { visibility: hidden; }
+/* A label hidden on a narrow scale (thinTicks): it would touch its neighbour. The dot stays. */
+#ticks span.quiet { color: transparent; }
 #ticks span { cursor: pointer; padding: 0 2px; }
 #ticks span:hover { color: var(--fg); }
 .ctxval { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 17px; color: var(--ctx-val); text-shadow: var(--ctx-glow); }

@@ -12,7 +12,7 @@ import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
 import { ctxRoller } from "../src/ctxTween";
-import { CTX_SLIDER_MAX, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
+import { CTX_SLIDER_MAX, thinTicks, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
 import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_PAGE_SIZE, HF_SORT_OPTIONS, listHfGgufFiles, PARAMS_LABELS, PARAMS_STOPS, paramsBFromText, paramsInRange, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSearchResult, type HfSortField } from "./hfSearch";
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
@@ -985,6 +985,8 @@ function init() {
   slider.max = String(CTX_SLIDER_MAX);
   slider.value = String(sliderFromCtx(prefs.ctx));
   setHtml($("ticks"), ticksHtml());
+  // A narrow window: labels that would run together hide, their dots stay.
+  new ResizeObserver(() => thinTicks($("ticks"), "quiet")).observe($("ticks"));
   const frac = () => slider.style.setProperty("--frac", String(Number(slider.value) / CTX_SLIDER_MAX));
   frac();
   slider.addEventListener("input", () => {

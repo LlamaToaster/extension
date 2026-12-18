@@ -185,4 +185,6 @@
 .lt-ticks span::before { content: ""; position: absolute; left: 50%; top: -5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--lt-scale-dot); }
 .lt-ticks span.lt-on::before { background: var(--lt-scale-dot-on); }
 .lt-ticks span.lt-under::before { visibility: hidden; }
+/* A label hidden on a narrow scale (thinTicks): it would touch its neighbour. The dot stays. */
+.lt-ticks span.lt-quiet { color: transparent; }
 .lt-range:disabled + .lt-ticks span::before { background: rgba(127, 127, 127, 0.35); }

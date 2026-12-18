@@ -5,7 +5,7 @@ import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
 import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamReading } from "./hardware";
 import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "./whatIfSlider";
-import { CTX_SLIDER_MAX, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
+import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
 import { gradeSvg } from "../shared/breadMarks";
 import { fitGradeLegendLabel, fitGrades } from "../shared/fitGrade";
 import { memoryScale } from "./fit";
@@ -626,7 +626,7 @@ async function main() {
 
   setHtml($("ticks"), ticksHtml());
   // The dot under the handle is found from the scale's width, which changes with the side panel.
-  new ResizeObserver(() => setFill($<HTMLInputElement>("ctx"))).observe($("ticks"));
+  new ResizeObserver(() => { thinTicks($("ticks"), "quiet"); setFill($<HTMLInputElement>("ctx")); }).observe($("ticks"));
   wireWhatIf();
 
   // Off / Manual / Auto: a rotary knob. The knob turns one stop; each word picks its position.

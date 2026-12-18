@@ -71,3 +71,21 @@ export function ticksHtml(maxPos = CTX_SLIDER_MAX): string {
     .map(([c, p]) => `<span class="${c === CTX_MAX ? "tail" : ""}" data-ctx="${c}" style="left: calc(12px + (100% - 24px) * ${p / maxPos})">${ctxLabel(c)}</span>`)
     .join("");
 }
+
+/** On a narrow scale the labels run into each other ("64k128k256k"): hide (with `cls`) every label
+ *  that would touch the one before it, keeping the first and last. Dots stay. Call on resize. */
+export function thinTicks(ticks: HTMLElement, cls: string, gap = 4): void {
+  const spans = [...ticks.querySelectorAll<HTMLElement>("span")];
+  if (spans.length < 3) return;
+  // offsetLeft ignores the translateX(-50%): it is the label's centre.
+  const box = (s: HTMLElement) => [s.offsetLeft - s.offsetWidth / 2, s.offsetLeft + s.offsetWidth / 2];
+  const last = spans[spans.length - 1]!;
+  const lastLeft = box(last)[0]!;
+  let right = -Infinity;
+  for (const s of spans) {
+    const [l, r] = box(s);
+    const show = s === last || (l! - right >= gap && r! <= lastLeft - gap);
+    s.classList.toggle(cls, !show);
+    if (show) right = r!;
+  }
+}
