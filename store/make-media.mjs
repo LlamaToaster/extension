@@ -440,7 +440,7 @@ const jobs = {
         <span class="tag">This machine</span>
         <h1>Knows your RAM, <b>VRAM</b> and memory type</h1>
         <ul class="bullets">
-          <li><span><b>Real free VRAM</b> via the optional LlamaToaster worker (AMD, NVIDIA, Intel &amp; Apple Silicon)</span></li>
+          <li><span><b>Real free VRAM</b> via the optional local helper (AMD, NVIDIA, Intel &amp; Apple Silicon)</span></li>
           <li><span><b>Keep free sliders</b> — reserve memory for your OS and open apps</span></li>
           <li><span><b>Off / Manual / Auto</b> mode knob, plus dockable <b>Side panel</b></span></li>
           <li><span>Override VRAM size or memory type (Dedicated, Unified, CPU only) anytime</span></li>

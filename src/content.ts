@@ -474,7 +474,7 @@ function renderMarginNotice(p: PageState, info: ModelInfo) {
     level = "lt-yellow";
     icon = HF_ICON_WARN;
     text = "LlamaToaster can't read the free VRAM, so it counts the whole card as free. A model marked as fitting may still fail to load.";
-    hint = "Install the LlamaToaster worker to read free VRAM.";
+    hint = "Install the optional local helper (see the popup) to read free VRAM.";
   } else {
     level = "lt-green";
     icon = HF_ICON_CHECK;

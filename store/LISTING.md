@@ -58,7 +58,7 @@ Slide an imagined RAM and VRAM size to see which quants a bigger machine would r
 A notice under the quant list says whether the memory used for the fit is free right now, and warns when no safety margin is kept or free VRAM can't be read. You can hide it.
 
 ▶ MEASURED VRAM (OPTIONAL)
-Browsers cannot report free VRAM. Chromium browsers with the "WebGPU Developer Features" flag turned on report the card's total automatically. If you install a LlamaToaster worker on the same computer, the extension reads the real figure through a local helper (AMD, Intel, NVIDIA and Apple silicon): free VRAM, the apps holding the memory, and on a Mac the limit Metal gives the GPU. Without it, the popup uses the size the browser, your Hugging Face hardware settings or you give it, and the whole card counts as free.
+Browsers cannot report free VRAM. Chromium browsers with the "WebGPU Developer Features" flag turned on report the card's total automatically. If you install the optional local helper from the popup (one terminal command, open source, offline, no account or background service), the extension reads the real figure locally (AMD, Intel, NVIDIA and Apple silicon): free VRAM, the apps holding the memory, and on a Mac the limit Metal gives the GPU. Without it, the popup uses the size the browser, your Hugging Face hardware settings or you give it, and the whole card counts as free.
 
 ▶ OFF, MANUAL OR AUTO
 A knob in the popup sets the mode. Manual: nothing is read until you click the toaster, and a page you checked before shows its marks again when you reload it. Auto: every model page is checked as it opens. Off: Hugging Face pages are left alone. You can dock the popup as a side panel.
@@ -101,7 +101,7 @@ Show, on Hugging Face GGUF model pages, whether each quantized model fits the me
 | `storage` | Saves the user's settings (mode, context size, memory to keep free) and caches the model file facts read from GGUF headers so a page opened again shows its marks immediately. |
 | `system.memory` | Reads the computer's total and available RAM, which is compared with the memory a model needs. |
 | `system.cpu` | Reads the CPU model name and thread count, shown in the popup. |
-| `nativeMessaging` | Optional. Lets the extension talk to the local LlamaToaster worker's helper (`com.llamatoaster.vram`), which reads the GPU's real VRAM total and usage, the Metal limit on a Mac, the installed RAM's type and speed, and which apps hold the most memory (shown in the popup, never stored). Browsers do not expose VRAM to extensions. The helper only answers this extension's ID, is read-only, and the extension works without it. |
+| `nativeMessaging` | Optional. Lets the extension talk to the standalone local helper (`com.llamatoaster.vram`, in `helper/` of this repository), which reads the GPU's real VRAM total and usage, the Metal limit on a Mac, the installed RAM's type and speed, and which apps hold the most memory (shown in the popup, never stored). Browsers do not expose VRAM to extensions. The helper only answers this extension's ID, is read-only and offline, and the extension works without it. |
 | `sidePanel` | Lets the user dock the popup as Chrome's side panel (the "Side panel" button). |
 | Host permissions `https://huggingface.co/*`, `https://*.huggingface.co/*`, `https://*.hf.co/*` | Reads a model repository's file list and the first part of each `.gguf` file (the header) with HTTP range requests. File downloads are redirected to Hugging Face's own file hosts (`*.hf.co`). |
 | Content script on `https://huggingface.co/*` | Replaces the "Hardware compatibility" heading with the toaster and adds the fit mark to each quant chip. |
@@ -117,12 +117,12 @@ Show, on Hugging Face GGUF model pages, whether each quantized model fits the me
 ```
 No login is needed. Install, open https://huggingface.co/unsloth/gemma-3-12b-it-GGUF and click the toaster icon next to "Will it fit?" in the GGUF section (it takes up to about a minute because each of the ~26 files' headers is read). Each quant chip then gets a bread-slice mark; hover or use the toolbar popup to change the context size. Mark "Auto" in the popup to check pages as they open.
 
-The "nativeMessaging" permission is optional: it is used only to reach a local helper that is installed together with the separate LlamaToaster worker program. Without it everything still works and the popup shows VRAM as estimated. The source code is at https://github.com/LlamaToaster/extension.
+The "nativeMessaging" permission is optional: it is used only to reach a standalone, offline local helper (`helper/` in the extension repository) that the user can optionally install via a terminal command in the popup. Without it everything still works and the popup shows VRAM as estimated. The source code is at https://github.com/LlamaToaster/extension.
 ```
 
 ## 5. Extension IDs
 
-The Web Store build has the ID `lmgiomdgkifkclhigbnagcafibbegjmg`. The unpacked build keeps `odghfahbjacleniojhemnojbiabfebon` (the `key` in `manifest.json`; `npm run package` leaves it out). The worker's native-messaging host accepts both (`worker/chrome-host/register.ps1` and `register.sh` in the app repo), so nothing needs doing on a later upload unless the store ID changes.
+The Web Store build has the ID `lmgiomdgkifkclhigbnagcafibbegjmg`. The unpacked build keeps `odghfahbjacleniojhemnojbiabfebon` (the `key` in `manifest.json`; `npm run package` leaves it out). The local native-messaging helper accepts both (`helper/register.ps1` and `helper/register.sh`), so nothing needs doing on a later upload unless the store ID changes.
 
 ## 6. Before each upload
 
