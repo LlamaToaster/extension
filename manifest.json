@@ -3,7 +3,7 @@
   "name": "LlamaToaster",
   "short_name": "LlamaToaster",
   "version": "0.3.0",
-  "description": "Marks every GGUF quant on Hugging Face for your GPU, free memory and context. Know it fits before you download tens of gigabytes.",
+  "description": "Marks every GGUF quant on Hugging Face for your rig and context. Know it fits before you download tens of gigabytes.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
