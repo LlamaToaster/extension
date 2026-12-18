@@ -70,7 +70,7 @@ try {
     window.chrome = {
       storage: { local: { get: async (k) => pick(k), set: async (o) => { Object.assign(store, o); }, remove: async (k) => { delete store[k]; } }, sync: { get: async (k) => pick(k) }, onChanged: noopEv() },
       system: { memory: { getInfo: async () => ({ capacity: 31.9 * GiB, availableCapacity: 29 * GiB }) }, cpu: { getInfo: async () => ({ modelName: "AMD Ryzen 5 5600X 6-Core Processor", numOfProcessors: 12 }) } },
-      runtime: { sendMessage: async () => null, getURL: (p) => p, getManifest: () => ({ version: "0.2.1" }), connect, onConnect: { addListener: (f) => connectors.push(f) }, onMessage: noopEv(), onStartup: noopEv(), onInstalled: noopEv() },
+      runtime: { sendMessage: async () => null, getURL: (p) => p, getManifest: () => ({ version: "0.0.0" }), connect, onConnect: { addListener: (f) => connectors.push(f) }, onMessage: noopEv(), onStartup: noopEv(), onInstalled: noopEv() },
       action: { setPopup: async () => {} }, sidePanel: { setPanelBehavior: async () => {} },
     };
   })();`;

@@ -84,7 +84,7 @@ Open source (MIT): github.com/LlamaToaster/extension
 | Small promo tile (required) | `media/promo-small-440x280.png` | 440×280 |
 | Marquee promo tile (optional) | `media/promo-marquee-1400x560.png` | 1400×560 |
 
-Screenshot order and what each shows: 1 hero view on `unsloth/gemma-4-26B-A4B-it-GGUF` with the GGUF panel, open `More details` hover tooltip (layers, MoE experts, KV cache, VRAM/RAM), and 3-step summary; 2 clean GGUF panel close-up alongside the visual toast-mark legend; 3 current v0.2.1 popup ("This machine": `Off / Manual / Auto` knob, RAM/VRAM bars, `Keep free`, measured via worker); 4 "What if I had more?" hardware simulator (`64 GB RAM · 2× yours`, `24 GB VRAM · 3× yours`); 5 privacy & open-source cards. Regenerate everything with `node store/make-media.mjs`.
+Screenshot order and what each shows: 1 hero view on `unsloth/gemma-4-26B-A4B-it-GGUF` with the GGUF panel, open `More details` hover tooltip (layers, MoE experts, KV cache, VRAM/RAM), and 3-step summary; 2 clean GGUF panel close-up alongside the visual toast-mark legend; 3 current popup ("This machine": `Off / Manual / Auto` knob, RAM/VRAM bars, `Keep free`, measured via worker); 4 "What if I had more?" hardware simulator (`64 GB RAM · 2× yours`, `24 GB VRAM · 3× yours`); 5 privacy & open-source cards. Regenerate everything with `node store/make-media.mjs`.
 
 ## 3. Privacy practices tab
 

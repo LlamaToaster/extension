@@ -4,8 +4,8 @@
 // Sources:
 //   hf-gemma4-clean.png    — 2x Retina capture of unsloth/gemma-4-26B-A4B-it-GGUF (1440x1060 @ 2x)
 //   hf-gemma4-tooltip.png  — same page with the More details hover tooltip open on UD-Q6_K
-//   popup-machine.png      — auto-rendered from dist/popup.html (v0.2.1, real hardware figures)
-//   popup-whatif.png       — auto-rendered from dist/popup.html (v0.2.1, "What if I had more?" mode)
+//   popup-machine.png      — auto-rendered from dist/popup.html (real hardware figures)
+//   popup-whatif.png       — auto-rendered from dist/popup.html ("What if I had more?" mode)
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { createServer } from "node:http";
@@ -29,7 +29,7 @@ mkdirSync(tmp, { recursive: true });
 mkdirSync(sourceDir, { recursive: true });
 
 // ---------------------------------------------------------------------------
-// 1. Render real v0.2.1 popup captures from dist/popup.html over localhost HTTP
+// 1. Render real popup captures from dist/popup.html over localhost HTTP
 //    (ES modules in popup.js require HTTP, not file://)
 // ---------------------------------------------------------------------------
 const MIME = {
@@ -163,7 +163,7 @@ function buildPopupHtml({ whatIf }) {
       },
       runtime: {
         sendMessage: async (msg) => (msg && msg.type === "helperRead" ? helperRes : null),
-        getManifest: () => ({ version: "0.2.1" }),
+        getManifest: () => ({ version: "0.0.0" }),
         onMessage: { addListener: noop },
       },
       tabs: { create: async () => ({}) },
@@ -431,7 +431,7 @@ const jobs = {
     `),
   ],
 
-  // Slide 3: Real v0.2.1 popup — This machine
+  // Slide 3: Real popup — This machine
   "screenshot-3-machine": [
     1280,
     800,
