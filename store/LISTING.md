@@ -13,10 +13,10 @@ Images: `store/media/` (regenerate with `node store/make-media.mjs`).
 
 **Name** (from the manifest; keep as is): `LlamaToaster`
 
-**Summary** (taken from the manifest `description`; limit 132 characters, this one is 116):
+**Summary** (taken from the manifest `description`; limit 132 characters, this one is 130):
 
 ```
-Marks every GGUF quant on Hugging Face for your rig and context. Know it fits before you download tens of gigabytes.
+Checks GGUF model files on Hugging Face against your rig and context. Know which quant fits before you download tens of gigabytes.
 ```
 
 **Category:** Productivity → Tools (a general-audience category; Developer Tools undersells it). If the dashboard lists categories differently, pick "Tools".  **Language:** English
