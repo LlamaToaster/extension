@@ -174,7 +174,7 @@ function buildPopupHtml({ whatIf }) {
   </script>`;
   return rawHtml
     .replace("<head>", `<head>\n    ${mockScript}`)
-    .replace("</head>", `<style>html,body{overflow:hidden !important}footer{display:none !important}.logo-rule{display:none !important}</style>\n  </head>`);
+    .replace("</head>", `<style>html,body{overflow:hidden !important}footer{display:none !important}.logo-rule{display:none !important}#legendSec{display:none !important}#memory{border-bottom:0 !important}</style>\n  </head>`);
 }
 
 const srv = await startDistServer({
@@ -271,6 +271,7 @@ const css = `
 @font-face{font-family:Barlow;font-weight:500;src:url(${fonts}/barlow-500.woff2)}
 @font-face{font-family:Barlow;font-weight:600;src:url(${fonts}/barlow-600.woff2)}
 @font-face{font-family:"Barlow Condensed";font-weight:600;src:url(${fonts}/barlow-condensed-600.woff2)}
+@font-face{font-family:"Plex Mono";font-weight:400;src:url(${fonts}/plex-mono-400.woff2)}
 *{box-sizing:border-box;margin:0}
 html,body{width:100%;height:100%;background:#13100c;color:#f4efe6;font:500 22px/1.38 Barlow,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
 .stage{position:relative;width:100%;height:100%;background:radial-gradient(1100px 620px at 82% -8%,#32210c 0%,#13100c 62%)}
@@ -299,6 +300,8 @@ p.sub{color:#d7cebf;font-size:24px;line-height:1.35;margin-top:12px}
 .bullets li{display:flex;gap:14px;font-size:23px;line-height:1.32;color:#d2c8b9}
 .bullets li::before{content:"";flex:none;width:11px;height:11px;margin-top:9px;background:#f5a623;border-radius:2px}
 .bullets li b{color:#f4efe6;font-weight:600}
+.cmd{display:inline-block;margin-top:10px;padding:7px 12px;font:400 16px/1.2 "Plex Mono",monospace;color:#f4efe6;background:#0e0a07;border:1px solid #3a2e22;border-radius:6px}
+.cmd i{font-style:normal;color:#8a7d6c}
 .priv-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:36px}
 .priv-card{background:linear-gradient(160deg,rgba(36,28,19,.92),rgba(22,17,12,.92));border:1px solid #443525;border-radius:16px;padding:28px 30px}
 .priv-stat{font:600 44px/1 "Barlow Condensed",sans-serif;color:#f5a623;letter-spacing:.02em;text-transform:uppercase}
@@ -440,7 +443,7 @@ const jobs = {
         <span class="tag">This machine</span>
         <h1>Knows your RAM, <b>VRAM</b> and memory type</h1>
         <ul class="bullets">
-          <li><span><b>Real free VRAM</b> via the optional local helper (AMD, NVIDIA, Intel &amp; Apple Silicon)</span></li>
+          <li><span><b>Real free VRAM</b> needs the optional local helper: one command, offline, no account (AMD, NVIDIA, Intel &amp; Apple silicon)<br><code class="cmd"><i>PS&gt;</i> irm https://llamatoaster.com/helper.ps1 | iex</code></span></li>
           <li><span><b>Keep free sliders</b> — reserve memory for your OS and open apps</span></li>
           <li><span><b>Off / Manual / Auto</b> mode knob, plus dockable <b>Side panel</b></span></li>
           <li><span>Override VRAM size or memory type (Dedicated, Unified, CPU only) anytime</span></li>
