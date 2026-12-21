@@ -17,6 +17,7 @@ export const CHUNK_BYTES = 2 * 1024 * 1024;
 // have a 6-11 MiB header, so one request covers them; a header that is longer
 // is finished in CHUNK_BYTES steps.
 const FIRST_CHUNK_BYTES = 8 * 1024 * 1024;
+const CHUNK_TIMEOUT_MS = 90_000;
 // Same ceiling the worker uses (worker/src/headerFit.ts HEADER_MAX_BYTES).
 const HEADER_MAX_BYTES = 64 * 1024 * 1024;
 
@@ -194,30 +195,44 @@ async function fetchShardHeader(url: string, onBytes: (n: number) => void, signa
   for (;;) {
     const start = held.length;
     const end = start + (start === 0 ? FIRST_CHUNK_BYTES : CHUNK_BYTES) - 1;
-    const get = () => fetch(url, { headers: { range: `bytes=${start}-${end}` }, credentials, signal });
-    let res = await get();
-    if ((res.status === 401 || res.status === 403) && credentials === "omit") {
-      credentials = "include";
-      try {
-        res = await get();
-      } catch (err) {
-        if (err instanceof TypeError) throw new HeaderError("Gated or private repo: accept its terms on Hugging Face while signed in", "gated");
-        throw err;
+    // A request that stalls without failing would hold the whole check; give each chunk its own deadline.
+    const ctl = new AbortController();
+    const stop = () => ctl.abort();
+    signal?.addEventListener("abort", stop, { once: true });
+    const deadline = setTimeout(stop, CHUNK_TIMEOUT_MS);
+    const get = () => fetch(url, { headers: { range: `bytes=${start}-${end}` }, credentials, signal: ctl.signal });
+    let body: Uint8Array;
+    try {
+      let res = await get();
+      if ((res.status === 401 || res.status === 403) && credentials === "omit") {
+        credentials = "include";
+        try {
+          res = await get();
+        } catch (err) {
+          if (err instanceof TypeError) throw new HeaderError("Gated or private repo: accept its terms on Hugging Face while signed in", "gated");
+          throw err;
+        }
       }
+      if (res.status === 401 || res.status === 403) throw new HeaderError("Gated or private repo: accept its terms on Hugging Face while signed in", "gated");
+      if (res.status === 404) throw new HeaderError("File not found", "not_found");
+      if (res.status === 429) throw new HeaderError(rateLimitError(res.headers), "rate_limited");
+      if (res.status !== 206 && res.status !== 200) throw new HeaderError(`HTTP ${res.status}`, "http");
+      if (res.status === 200) {
+        // The server ignored the range and is sending the whole file: stop it.
+        await res.body?.cancel().catch(() => {});
+        throw new HeaderError("The server does not accept range requests", "http");
+      }
+      const range = res.headers.get("content-range");
+      const total = range ? Number(/\/(\d+)\s*$/.exec(range)?.[1]) : NaN;
+      if (Number.isFinite(total) && total > 0) size = total;
+      body = new Uint8Array(await res.arrayBuffer());
+    } catch (err) {
+      if (ctl.signal.aborted && !signal?.aborted) throw new HeaderError("Hugging Face did not answer in time", "http");
+      throw err;
+    } finally {
+      clearTimeout(deadline);
+      signal?.removeEventListener("abort", stop);
     }
-    if (res.status === 401 || res.status === 403) throw new HeaderError("Gated or private repo: accept its terms on Hugging Face while signed in", "gated");
-    if (res.status === 404) throw new HeaderError("File not found", "not_found");
-    if (res.status === 429) throw new HeaderError(rateLimitError(res.headers), "rate_limited");
-    if (res.status !== 206 && res.status !== 200) throw new HeaderError(`HTTP ${res.status}`, "http");
-    if (res.status === 200) {
-      // The server ignored the range and is sending the whole file: stop it.
-      await res.body?.cancel().catch(() => {});
-      throw new HeaderError("The server does not accept range requests", "http");
-    }
-    const range = res.headers.get("content-range");
-    const total = range ? Number(/\/(\d+)\s*$/.exec(range)?.[1]) : NaN;
-    if (Number.isFinite(total) && total > 0) size = total;
-    const body = new Uint8Array(await res.arrayBuffer());
     fetched += body.length;
     onBytes(body.length);
     const next = new Uint8Array(held.length + body.length);
