@@ -6,6 +6,8 @@ A browser extension for [LlamaToaster](https://github.com/LlamaToaster/LlamaToas
 
 Works in Chromium browsers (Chrome, Edge, Brave). It runs only on `https://huggingface.co/*`, has no server and sends nothing anywhere: see the [privacy policy](store/PRIVACY_POLICY.md).
 
+No extension, or another browser? The same check runs as a web page on the [LlamaToaster Fit Calculator](https://huggingface.co/spaces/evgen105/LlamaToaster-FitCalculator) Space: search for a model or paste a Hugging Face GGUF repository, and set whatever about your machine the browser can't read. Its source is [`web/`](web).
+
 ## What you get
 
 ### On Hugging Face model pages
@@ -14,9 +16,9 @@ The "Hardware compatibility" heading above the GGUF quants becomes **"Will it fi
 
 - Three modes, set with the knob in the popup: **Manual** (default) reads nothing until you click the toaster, **Auto** checks every GGUF page as it opens, and **Off** leaves Hugging Face pages alone (no toaster, no marks, nothing read).
 - In Manual mode, a repo you checked before shows its marks again when you reload the page, straight from the cache: nothing is downloaded, and files not read yet wait for the toaster.
-- While the headers are read, the toaster's dial turns and the line says how far it is ("Toasting… read 2 of 26 quants"). When done it reads "Checked for this machine. Click to check again."
+- While the headers are read, the line says how far it is ("Toasting… read 2 of 26 quants"). When done it reads "Checked for this machine. Click to check again." If Hugging Face's rate limit stops the reads, the line says so and how long to wait ("Hugging Face rate limit hit. Try again in about 5 min.").
 - Under it: what the model is (`Dense` or `MoE`, layer count, **max context**, from the header) and a **context slider** on the page. It is the same setting as the popup's slider; moving either moves the other, and every chip is re-marked at once. A **More details** checkbox (the same setting as the popup's) turns the hover text from a one-line headline into every figure of the fit.
-- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the verdict (Full GPU offload, Partial GPU offload, Fits in memory, Not enough memory). With **More details** on, a table follows: layers and experts on the GPU and in RAM, then the memory in GB, split into weights, KV cache, compute buffer and other buffers, with each device's total used against its limit. On unified memory, or with no GPU, it is one Memory column. Notes under Model and Context name what the fit also counts: an MTP head the file keeps, an engram (a lookup table read row by row, so only the part your context touches sits in RAM). MTP heads and DFlash, DSpark and EAGLE3 drafts are not models: they get Hugging Face-style badges instead of a mark and nothing is read for them.
+- Each quant chip gets a **bread mark** in place of Hugging Face's icon. Hover it for the verdict (Full GPU offload, Partial GPU offload, Fits in memory, Not enough memory). With **More details** on, a table follows: layers and experts on the GPU and in RAM, then the memory in GB, split into weights, KV cache, compute buffer and other buffers, with each device's total used against its limit. On unified memory, or with no GPU, it is one Memory column. Notes under Model and Context name what the fit also counts: an MTP head the file keeps, an engram (a lookup table read row by row, so only the part your context touches sits in RAM). MTP heads and DFlash, DSpark and EAGLE3 drafts are not models: they get Hugging Face-style badges instead of a mark and nothing is read for them. A file the fit can't size (an architecture llama.cpp doesn't know, or a GGUF written for another engine) says "Not supported by LlamaToaster/llama.cpp"; the exact cause goes to the browser console.
 - **A memory notice** under the quant list says how far to trust the marks, in one of three colours: green when the memory used for the fit is free right now, yellow when only part of it is (or when free VRAM can't be read, so the whole card counts as free), red when no safety margin is kept. It stays hidden until the memory has been read. **Hide** on the notice, or "Hide memory notices" in the popup, turns it off.
 
 ### The marks
@@ -52,14 +54,14 @@ Click the toolbar button. The **Side panel** button docks the same page in Chrom
 - **Fit check**: the **Off / Manual / Auto** knob (click it to turn one stop, or click a word; hover a word for what it does), the context slider (1k to 10M tokens, capped at each model's maximum), and **More details**.
 - **This machine**:
   - CPU and thread count; RAM free and total, with its **type and speed** (e.g. `DDR4-3733`) when the local helper reports them.
-  - GPU name and VRAM size (**edit** to override), and the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared memory), or CPU only. On unified memory one Memory bar shows the whole RAM, with the part the GPU can use striped, and one Keep free lever.
+  - GPU name and VRAM size, with **Auto / Manual** under it, remembered per card. Auto names the source it uses (see [What a browser can't see](#what-a-browser-cant-see)); Manual uses the size you type over every source, live ones included. Switching back loses nothing. Then the **memory type**: Auto (shows what it detected), Dedicated VRAM, Unified (shared memory), or CPU only. On unified memory one Memory bar shows the whole RAM, with the part the GPU can use striped, and one Keep free lever.
   - **VRAM** (free of total) and a bar for RAM and for VRAM. On unified memory the row is called **Memory** and its one bar covers all of RAM. With the local helper, the bars split into the apps holding the memory: an app's processes together, helper processes under the app's own name ("Brave Browser Helper (Renderer)" counts as Brave Browser).
   - **Keep free**: a lever under each bar sets how much memory the model must leave alone. Any amount from 0 to everything usable, in 0.1 GB steps, with a pull onto the presets (RAM 0 / 2 / 4 / 6 / 8 GB, VRAM 0 / 0.5 / 1 / 1.5 / 2 GB), every whole GB, and **in use now**: what all apps hold when a check starts, captured once so the marks don't move afterwards.
   - **What if I had more?** replaces the bars with sliders for an imagined RAM and VRAM size, so you can see which quants a bigger machine would run.
   - Without the local helper the browser cannot see what other apps use, so the whole card counts as free. The memory notice on the Hugging Face page says so, and the popup shows the helper install command (**See free VRAM live**, beside the legend).
 - **What the marks mean**: the legend.
 - **Hide memory notices**: a checkbox that turns the memory notice on Hugging Face pages off (and back on).
-- A footer note says the figures are calculated from the model files and may be inaccurate, and links to LlamaToaster for an accurate answer.
+- A footer note says these are estimates from the model file, and that the LlamaToaster app, coming soon, will measure speed and memory on your machine.
 
 ![The popup, "This machine" panel](store/media/screenshot-3-machine.png)
 
@@ -73,7 +75,7 @@ The KV cache is sized as **f16**, and the context is capped at the model's own m
 
 ## What a browser can't see
 
-- **Free VRAM.** No browser API reports how much VRAM is free. The card's total is read automatically from WebGPU's memory heaps when Chrome's "WebGPU Developer Features" flag is on (`chrome://flags` or `brave://flags`). The order is: the local helper's measured total, then that browser reading, then the GPU your Hugging Face hardware settings list (read when you are signed in to Hugging Face and open one of its pages), then a size you type. Every size is remembered per GPU, so it is still there when its source is gone. While the size is still unknown, hovering the field shows three ways to get it: install the local helper, turn on the flag, or pick your hardware on Hugging Face (the size is read the next time you open a Hugging Face page). The free figure comes only from the optional local helper (see below). Without it, "available" is the whole card.
+- **Free VRAM.** No browser API reports how much VRAM is free. The card's total is read automatically from WebGPU's memory heaps when Chrome's "WebGPU Developer Features" flag is on (`chrome://flags` or `brave://flags`). The order is: the local helper's measured total, then that browser reading, then the GPU your Hugging Face hardware settings list (read when you are signed in to Hugging Face and open one of its pages), then a size you type. That is the order in **Auto**; in **Manual** the typed size wins. Every size is remembered per GPU, so it is still there when its source is gone. While the size is still unknown, hovering the field shows three ways to get it: install the local helper, turn on the flag, or pick your hardware on Hugging Face (the size is read the next time you open a Hugging Face page). The free figure comes only from the optional local helper (see below). Without it, "available" is the whole card.
 - **Unified memory** is detected from the GPU name: Apple, Intel iGPU, Radeon integrated graphics. Override the memory type in the popup.
 - **How much of a Mac's memory the GPU may use.** On Apple silicon, Metal caps the GPU's working set (`recommendedMaxWorkingSetSize`) below the installed RAM, and Apple publishes no formula. The extension estimates it from the RAM size and the macOS version, fitted to community measurements and one M1 Pro: before macOS 26 about 2/3 of RAM under 36 GB and 3/4 from 36 GB up; on macOS 26 and later about 74% up to 24 GB, 78% for 32 to 48 GB and 81% from 64 GB. A browser can't see the macOS version, so it uses the older, smaller shares and the popup says the figure is an estimate (hover **GPU can use** in the legend). With the local helper, the limit is read from Metal itself (or from the `iogpu.wired_limit_mb` setting when it is set), and only the macOS version is used when neither is available. To raise the limit: `sudo sysctl iogpu.wired_limit_mb=N`.
 
@@ -116,7 +118,7 @@ npm run build      # -> dist/
 
 Open `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and pick `dist/`. To pick up a rebuild, click the reload icon on the extension's card.
 
-The unpacked build carries a `key` in `manifest.json`, which fixes its ID so the native-messaging host (registered by the worker) accepts it. The worker accepts both this ID and the Web Store build's.
+The unpacked build carries a `key` in `manifest.json`, which fixes its ID so the native-messaging host accepts it. The local helper (and the LlamaToaster worker, which registers the same helper) accepts both this ID and the Web Store build's.
 
 ## Develop
 
@@ -126,6 +128,7 @@ npm run typecheck
 npm test             # vitest
 npm run package      # Web Store zip -> store/build/llamatoaster-<version>.zip
 npm run sync-shared -- ../LlamaToaster   # refresh shared/ from a local app checkout
+npm run build:web    # the Space's page -> dist-web/ (serve:web to try it locally)
 ```
 
 - `shared/` is a copy of the app's, never edited here. The **Sync shared** workflow opens a pull request when the app's `main` differs.
