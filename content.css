@@ -84,6 +84,19 @@
 /* Its own keyframes: under the spin's name the browser would carry on the running animation instead of starting a new turn. */
 .lt-toaster.lt-fire-turn .lt-knob { animation: lt-knob-last 0.9s cubic-bezier(0.4, 0.4, 0.6, 1) 1; }
 @keyframes lt-knob-last { to { transform: rotate(360deg); } }
+/* The lever on the right wall: pushed down when a check starts, held there while
+   headers are read, and popped back up with a little bounce as the flames come out. */
+.lt-lever { transition: transform 0.45s cubic-bezier(0.3, 1.7, 0.55, 1); }
+.lt-toaster.lt-spin .lt-lever { transform: translateY(36px); transition: transform 0.22s cubic-bezier(0.5, 0, 0.9, 0.6); }
+/* The slot heats up: it fades in slowly while a check runs, breathes a little,
+   and cools down as the flames come out. */
+.lt-slot-glow { opacity: 0; transition: opacity 0.8s ease-out; }
+.lt-toaster.lt-spin .lt-slot-glow { opacity: 0.4; transition: opacity 1.4s ease-in; animation: lt-glow-breathe 2.4s ease-in-out 1.4s infinite; }
+@keyframes lt-glow-breathe { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .lt-lever, .lt-toaster.lt-spin .lt-lever { transition: none; }
+  .lt-toaster.lt-spin .lt-slot-glow { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .lt-toaster.lt-spin .lt-knob { animation: lt-knob-pulse 1s ease-in-out infinite; }
   @keyframes lt-knob-pulse { 50% { opacity: 0.4; } }
