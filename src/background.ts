@@ -70,7 +70,7 @@ export interface RepoFile {
 }
 
 async function listRepo(repo: string): Promise<{ sha: string | null; files: RepoFile[] }> {
-  const res = await fetch(`https://huggingface.co/api/models/${repo}?blobs=true`, { credentials: "include" });
+  const res = await fetch(`https://huggingface.co/api/models/${repo}?blobs=true`, { credentials: "include", signal: AbortSignal.timeout(30_000) });
   if (res.status === 429) throw new Error(rateLimitError(res.headers));
   if (!res.ok) throw new Error(`Hugging Face API: HTTP ${res.status}`);
   const body = (await res.json()) as { sha?: string; siblings?: { rfilename: string; size?: number }[] };

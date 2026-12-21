@@ -67,11 +67,37 @@ window.addEventListener("pagehide", () => {
   waiting.clear();
 });
 
+// A reply that never comes (a stalled Hugging Face connection, a service worker that went away without closing the
+// port) must not leave the check running for ever: it would spin the toaster for good and make clicks do nothing.
+// The clock restarts on every progress message, so a slow but moving download is left alone.
+const REPLY_IDLE_MS: Record<string, number> = { facts: 120_000 };
+const REPLY_IDLE_DEFAULT_MS = 30_000;
+
 function ask<T>(msg: Record<string, unknown>, progress?: (p: any) => void): Promise<T> {
   const id = nextId++;
+  const idleMs = REPLY_IDLE_MS[String(msg.type)] ?? REPLY_IDLE_DEFAULT_MS;
   return new Promise<T>((resolve, reject) => {
-    waiting.set(id, { resolve, reject, progress });
-    getPort().postMessage({ ...msg, id });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error("Hugging Face did not answer in time; click the toaster to try again"));
+      }, idleMs);
+    };
+    waiting.set(id, {
+      resolve: (v) => (clearTimeout(timer), resolve(v)),
+      reject: (e) => (clearTimeout(timer), reject(e)),
+      progress: (p) => (arm(), progress?.(p)),
+    });
+    arm();
+    try {
+      getPort().postMessage({ ...msg, id });
+    } catch (err) {
+      waiting.delete(id);
+      clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error(String(err)));
+    }
   });
 }
 
