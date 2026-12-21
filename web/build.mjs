@@ -35,8 +35,22 @@ const fonts = {
 };
 for (const [name, src] of Object.entries(fonts)) cpSync(join(fontDir, src), join(out, "fonts", name));
 
+// The extension's toaster (icons/toaster.svg), as on Hugging Face pages: its dial turns, its lever
+// goes down and its slot warms while headers are read, and flames rise once they all are.
+const toasterPlugin = {
+  name: "lt-virtual",
+  setup(b) {
+    b.onResolve({ filter: /^virtual:toaster-svg$/ }, (a) => ({ path: a.path, namespace: "lt-virtual" }));
+    b.onLoad({ filter: /.*/, namespace: "lt-virtual" }, () => {
+      const svg = readFileSync(join(root, "icons", "toaster.svg"), "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\s*\n\s*/g, " ").trim();
+      return { contents: `export default ${JSON.stringify(svg)};`, loader: "js" };
+    });
+  },
+};
+
 await esbuild.build({
   entryPoints: { app: join(here, "app.ts") },
+  plugins: [toasterPlugin],
   outdir: out,
   bundle: true,
   // The package root pulls in Node-only modules; its browser build does not.

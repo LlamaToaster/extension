@@ -117,6 +117,32 @@ main > .results { padding-top: 4px; }
 .repo-body > .note { padding: 0 16px; }
 .repo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px 4px; min-height: 22px; }
 .repo-facts { font-size: 12px; color: var(--muted); }
+/* The extension's toaster (same motion as content.css): the dial turns, the lever goes down and the
+   slot warms faintly while headers are read; then the dial makes a last turn, the lever pops up and
+   flames rise out of the slot. Decorative: the facts next to it say the same in words. */
+.repo-top:has(.lt-toaster) { justify-content: flex-start; }
+.repo-top .lt-toaster { flex: none; display: inline-flex; margin-right: -4px; }
+.lt-toaster-svg { display: block; width: 29px; height: 24px; margin: -4px 0; overflow: visible; }
+.lt-toaster.lt-spin .lt-knob { animation: lt-knob-turn .9s linear infinite; }
+@keyframes lt-knob-turn { to { transform: rotate(360deg); } }
+.lt-flame { transform: translateY(50px); visibility: hidden; transition: transform .15s ease-in, visibility 0s .15s; }
+.lt-toaster.lt-fire .lt-flame { transform: none; visibility: visible; transition: transform .9s cubic-bezier(.4, .4, .6, 1); }
+.lt-toaster.lt-fire-turn .lt-knob { animation: lt-knob-last .9s cubic-bezier(.4, .4, .6, 1) 1; }
+@keyframes lt-knob-last { to { transform: rotate(360deg); } }
+.lt-lever { transition: transform .45s cubic-bezier(.3, 1.7, .55, 1); }
+.lt-toaster.lt-spin .lt-lever { transform: translateY(36px); transition: transform .22s cubic-bezier(.5, 0, .9, .6); }
+.lt-slot-glow { opacity: 0; transition: opacity .8s ease-out; }
+.lt-toaster.lt-spin .lt-slot-glow { opacity: .4; transition: opacity 1.4s ease-in; animation: lt-glow-breathe 2.4s ease-in-out 1.4s infinite; }
+@keyframes lt-glow-breathe { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) {
+  .lt-toaster.lt-spin .lt-knob { animation: lt-knob-pulse 1s ease-in-out infinite; }
+  @keyframes lt-knob-pulse { 50% { opacity: .4; } }
+  .lt-toaster.lt-fire-turn .lt-knob { animation: none; }
+  .lt-flame { transform: none; opacity: 0; transition: opacity .15s, visibility 0s .15s; }
+  .lt-toaster.lt-fire .lt-flame { opacity: 1; transition: opacity .6s; }
+  .lt-lever, .lt-toaster.lt-spin .lt-lever { transition: none; }
+  .lt-toaster.lt-spin .lt-slot-glow { animation: none; }
+}
 .fit-all { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 400; cursor: pointer; }
 .fit-all:hover, .fit-all.on { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-text); }
 
