@@ -23,6 +23,7 @@ import type { HfHardwareItem } from "../src/hfProfile";
 import { oauthHandleRedirectIfPresent, oauthLoginUrl } from "@huggingface/hub";
 import { applyTheme, readTheme, saveTheme, type Theme } from "../src/theme";
 import { rateLimitError } from "../src/rateLimit";
+import toasterSvg from "virtual:toaster-svg";
 
 type MemType = "auto" | "vram" | "unified" | "cpu";
 
@@ -140,6 +141,28 @@ const chipFits = new Map<string, ChipFit>();
 const openChip = new Map<string, string>();
 /** Repos whose "Will it fit?" shows every quant's verdict. */
 const fitAll = new Set<string>();
+// One toaster per repo, kept across renders so its animations run on instead of restarting.
+const toasters = new Map<string, HTMLElement>();
+
+/** The repo's toaster, as on Hugging Face pages: busy while its headers are read, on fire once they all are. */
+function repoToaster(repo: string, reading: boolean): HTMLElement {
+  let t = toasters.get(repo);
+  if (!t) {
+    t = el("span", `lt-toaster${reading ? "" : " lt-fire"}`);
+    t.setAttribute("aria-hidden", "true");
+    setHtml(t, toasterSvg);
+    toasters.set(repo, t);
+  }
+  if (reading && !t.classList.contains("lt-spin")) {
+    t.classList.remove("lt-fire", "lt-fire-turn");
+    t.classList.add("lt-spin");
+  } else if (!reading && t.classList.contains("lt-spin")) {
+    t.classList.remove("lt-spin");
+    void t.offsetWidth; // the last turn is its own animation: let it start afresh
+    t.classList.add("lt-fire", "lt-fire-turn");
+  }
+  return t;
+}
 const fitKey = (repo: string, file: string) => `${repo}|${file}`;
 /** How many more HF pages one Next (or a narrower filter) may pull looking for matches. */
 const MAX_AUTO_FETCH_PAGES = 8;
@@ -375,6 +398,7 @@ function renderRepoBody(repo: string): HTMLElement {
   const first = quants.map((c) => chipFits.get(fitKey(repo, c.file))?.facts).find(Boolean);
   // The model's shape and the header progress on the left, the app's "Will it fit?" on the right.
   const top = el("div", "repo-top");
+  if (quants.length) top.append(repoToaster(repo, read < quants.length));
   top.append(el("div", "repo-facts", [
     first ? `${first.expertCount ? "MoE" : "Dense"} · ${transformerLayers(first)} layers${first.trainedCtx ? ` · max context ${ctxLabel(first.trainedCtx)}` : ""}` : "",
     read < quants.length ? `Reading headers: ${read} of ${quants.length}` : "",
