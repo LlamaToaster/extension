@@ -296,7 +296,11 @@ function installBar(p: PageState) {
     const text = Object.assign(document.createElement("span"), { className: "lt-bar-text text-gray-500" });
     root.append(button, text); // toaster before (left of) the words
     // The whole line is the control: toaster and words both start the check.
-    root.addEventListener("click", () => void calculate());
+    // A mouse click leaves the button focused; the next key press anywhere would then draw the keyboard focus ring on it. Enter/Space (detail 0) keep their focus.
+    root.addEventListener("click", (e) => {
+      if (e.detail > 0) button.blur();
+      void calculate();
+    });
     p.bar = { root, button, text, head: null, spinGen: 0, info: buildInfo() };
   }
   const bar = p.bar;
