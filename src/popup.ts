@@ -133,10 +133,9 @@ function renderLegend(mem: MemoryPicture) {
 /** Fills a value cell: plain strings are dimmed hardware names, [text] is a bold memory amount. */
 function parts(id: string, ...bits: (string | [string])[]) {
   $(id).replaceChildren(
-    ...bits.map((b, i) => {
+    ...bits.map((b) => {
       const el = document.createElement(Array.isArray(b) ? "b" : "span");
-      // The amount before " free of " gets the bar's "free" swatch (popup.css .amt.free).
-      el.className = Array.isArray(b) ? (bits[i + 1] === " free of " ? "amt free" : "amt") : "hw";
+      el.className = Array.isArray(b) ? "amt" : "hw";
       el.textContent = Array.isArray(b) ? b[0] : b;
       return el;
     }),
@@ -166,7 +165,7 @@ async function renderMemory() {
   const type = ramLabel(ramInfo);
   if (ram) parts("ram", [gb(ram.availableMib)], " free of ", [size(ram.totalMib)], ...(type ? [` · ${type}`] : []));
   else parts("ram", "unknown");
-  $("ram").title = ramInfo ? `${ramInfo.modules} module${ramInfo.modules === 1 ? "" : "s"}${ramInfo.ratedMts ? `, rated ${ramInfo.ratedMts} MT/s` : ""}` : "RAM type and speed come from the optional local helper";
+  $("ram").title = ramInfo ? "" : "RAM type and speed come from the optional local helper";
   if (ram) setBar("ramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
 
   // GPU: name · VRAM size (or the memory kind when there is no own VRAM).
