@@ -1,6 +1,6 @@
 # LlamaToaster browser extension: Privacy Policy
 
-Last updated: 30 November 2026
+Last updated: 22 December 2026
 
 LlamaToaster ("the extension") tells you whether a GGUF model on a Hugging Face model page fits your computer's memory. It runs entirely in your browser. **The extension has no server of its own: it does not send any data to the developer or to any analytics, advertising or tracking service.**
 
@@ -30,6 +30,15 @@ Requests to `huggingface.co` for model files are sent with your browser's existi
 ## Storage and deletion
 
 Settings and cached header facts are kept in `chrome.storage.local` on your device. Removing the extension deletes them. The popup's own controls reset your choices at any time.
+
+## Website (`llamatoaster.com`), `/app`, and email updates
+
+The sections above apply to the Chrome extension. If you also visit `llamatoaster.com` or opt in to the LlamaToaster web app or update emails:
+
+- **No tracking cookies or analytics:** Neither the landing page (`llamatoaster.com`) nor the browser extension sets tracking cookies or runs analytics, ad pixels, or third-party trackers.
+- **Strictly necessary cookies in `/app` only:** Signing in to the closed-beta LlamaToaster app (`llamatoaster.com/app`) with GitHub sets only two `HttpOnly`, `SameSite=Lax` technical cookies required for authentication: `oauth_state` (short-lived CSRF protection during sign-in) and `lt_session` (your active login session).
+- **What the app stores:** your GitHub account's numeric ID, login and avatar, plus the data about your machines and tests listed under [What is collected](https://github.com/LlamaToaster/LlamaToaster#what-is-collected-and-what-isnt) in the app's README. If you try to sign in and are not on the closed-beta list, no account is created, but we keep your GitHub ID, login, avatar address and the time and number of attempts, so we can approve you later.
+- **Optional email updates (double opt-in):** If you submit your email address in the updates form on the landing page, we use it only to send LlamaToaster release updates and closed-beta invites. Nothing but the confirmation email is sent until you open the link in it. Your address is never sold, and is shared only with the email service that sends the messages and keeps the mailing list. The confirmation email has an unsubscribe link. After you unsubscribe, we keep the address marked as unsubscribed and send nothing to it unless you sign up again.
 
 ## Links
 
