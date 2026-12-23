@@ -1,13 +1,15 @@
 // Renders the Chrome Web Store images from store/media/source/* and the live dist/popup.html.
 //   node store/make-media.mjs     (needs `npm run build` first; uses Chrome headless)
 //
-// The store shows a screenshot at about half its size, so on a slide our own text is 30px or more and the interface's is 27px or more: one headline, and the
-// real interface cut to the part that matters and enlarged, instead of a whole window with a list beside it.
+// The store shows a screenshot at about half its size. Each slide has one headline, whole pieces of the real interface at 1.2 to 1.6 times their size
+// (enough context to see where things are, still readable), and short notes of 25px or more.
 //
 // Sources, all @4x:
 //   hf-panel.png           unsloth/gemma-4-12b-it-GGUF at 32k (store/capture-hf.mjs), with hf-panel.json: where each chip is
 //   hf-panel-moe.png       unsloth/gemma-4-26B-A4B-it-GGUF at 128k: the "experts in RAM" and "not enough memory" marks
 //   hf-panel-whatif.png    the first page again, with "What if I had more?" set to 64 GB of RAM and 24 GB of VRAM
+//   hf-panel-page.png      the top of that model page, 1100 px wide @2x (PAGE=1)
+//   hf-panel-moe-tip.png   the MoE panel with the breakdown open on UD-Q4_K_M (TIP=UD-Q4_K_M)
 //   popup-machine.png      auto-rendered from dist/popup.html (real hardware figures)
 //   popup-whatif.png       auto-rendered from dist/popup.html ("What if I had more?" mode)
 // The images made before 0.3.3 are kept in store/media/archive-0.3.2.
@@ -269,6 +271,12 @@ function chip(panel, quant, slices, scale) {
   if (!c || c.slices !== slices) throw new Error(`${panel}: ${quant} has ${c?.slices} slices, the slide says ${slices}`);
   return crop(panel + ".png", panels[panel].width, { ...c, scale, radius: 6 * scale, style: "border:0;box-shadow:none;flex:none" });
 }
+/** The rows from 4-bit to 8-bit: the same files on both machines, whichever way their chips wrap. */
+function quants(panel) {
+  const at = (q) => panels[panel].chips.find((c) => c.text.startsWith(q + " "));
+  const y = at("IQ4_XS").y - 7, last = at("Q8_0");
+  return crop(panel + ".png", panels[panel].width, { x: 9, y, w: 480, h: last.y + last.h + 6 - y, scale: 568 / 480 });
+}
 const popup = (file, y, h, scale = 2.92) => crop(file, 400, { x: 0, y, w: 400, h, scale, style: "background:#14110d;border:0;outline:2px solid #4c3b27" });
 
 // ---------------------------------------------------------------------------
@@ -291,12 +299,25 @@ h1 b{color:#f5a623;font-weight:600}
 .shot img{display:block;max-width:none}
 .rows{gap:16px}
 .row{background:rgba(28,22,16,.9);border:1px solid #3d3022;border-radius:18px;height:108px;padding:0 24px;display:flex;align-items:center}
+.cols{display:flex;gap:32px;align-items:center}
+.cols>*{flex:none}
+.cols>.legend,.cols>.notes{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
+.legend .row{height:auto;min-height:114px;padding:12px 18px}
+.legend .m{width:92px;flex:none}
+.legend .row b{font-size:31px}
+.legend p,.notes p{font-size:25px;line-height:1.25;color:#cfc5b5;margin-top:4px}
+.cols>.notes{gap:40px}
+.notes b{font:600 36px/1.15 Barlow,sans-serif;color:#f5a623}
+.notes p{font-size:29px;color:#f4efe6}
+.cols ul{list-style:none;padding:0;margin-top:26px;width:568px}
+.cols li{position:relative;padding-left:28px;margin-top:14px;font-size:28px;line-height:1.25;color:#e2d9ca}
+.cols li:before{content:"";position:absolute;left:0;top:11px;width:13px;height:13px;border-radius:3px;background:#f5a623}
+.cols li b{font-weight:600;color:#f4efe6}
+.ba p{font-size:29px;color:#e2d9ca;margin-bottom:10px}
+.ba p b{font-weight:600;color:#f5a623}
 .row .c{width:484px;flex:none}
 .row b{font:600 44px/1.1 Barlow,sans-serif;color:#f4efe6}
 .row i{font-style:normal;color:#f5a623}
-.vs{display:grid;grid-template-columns:1fr 60px 1fr;align-items:center;background:rgba(28,22,16,.9);border:1px solid #3d3022;border-radius:18px;padding:20px 28px 24px}
-.vs p{font-size:32px;color:#e2d9ca;margin-bottom:12px}
-.vs .to{font-size:60px;color:#f5a623;text-align:center}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .card{background:linear-gradient(160deg,rgba(36,28,19,.92),rgba(22,17,12,.92));border:1px solid #443525;border-radius:20px;padding:38px 36px;height:268px}
 .card b{display:block;font:600 76px/1 "Barlow Condensed",sans-serif;color:#f5a623;letter-spacing:.01em;text-transform:uppercase}
@@ -311,51 +332,76 @@ const page = (body) =>
 const slide = (title, body) => [1280, 800, page(`<div class="slide"><h1>${title}</h1>${body}</div>`)];
 
 const jobs = {
-  // 1: the page itself, from the toaster to the first quants: the context slider, full and partial fits
+  // 1: the whole model page as Hugging Face shows it, and its panel enlarged on top
   "screenshot-1-hf-page": slide(
     `Will this model run <b>on your machine?</b>`,
-    `<p class="sub">See it on Hugging Face, before you download.</p>
-     <div class="fill">${crop("hf-panel.png", panels["hf-panel"].width, { x: 9, y: 0.5, w: 480, h: 237, scale: 1168 / 480 })}</div>`
+    `<p class="sub">See it on the Hugging Face page, before you download.</p>
+     <div class="fill"><div style="position:relative">
+       ${crop("hf-panel-page.png", 1100, { x: 0, y: 0, w: 1100, h: 540, scale: 1168 / 1100, style: "filter:brightness(.96)" })}
+       ${crop("hf-panel.png", panels["hf-panel"].width, { x: 9, y: 0.5, w: 480, h: 244, scale: 1.45, style: "position:absolute;right:-22px;bottom:-14px;border:3px solid #f5a623" })}
+     </div></div>`
   ),
 
-  // 2: the five marks, each on a real chip
+  // 2: the whole list of quants, and what each mark means
   "screenshot-2-marks": slide(
     `Every quant, <b>marked at a glance</b>`,
-    `<div class="fill rows">
+    `<div class="fill"><div class="cols">
+      ${crop("hf-panel.png", panels["hf-panel"].width, { x: 9, y: 0.5, w: 480, h: 477, scale: 1.34 })}
+      <div class="legend">
       ${[
-        ["hf-panel", "Q3_K_M", 4, "<i>Runs fully on the GPU</i>"],
-        ["hf-panel-moe", "UD-Q4_K_M", 3, "On the GPU, MoE experts in RAM"],
-        ["hf-panel", "Q4_K_M", 2, "Half or more on the GPU"],
-        ["hf-panel", "Q8_0", 1, "Under half on the GPU"],
-        ["hf-panel-moe", "BF16", 1, "Not enough memory"],
+        [[1, 2, 3, 4], "<i>Runs fully on the GPU</i>", "The whole model fits in VRAM"],
+        [[1, 2, 3], "MoE experts in RAM", "All layers stay on the GPU"],
+        [[1, 2], "Half or more on the GPU", "The other layers go to RAM"],
+        [[1], "Under half on the GPU", "Mostly in RAM, slower"],
+        [[0], "Not enough memory", "Known before you download"],
       ]
-        .map(([panel, quant, slices, text]) => `<div class="row"><div class="c">${chip(panel, quant, slices, 3.05)}</div><b>${text}</b></div>`)
+        .map(([shades, text, note]) => `<div class="row"><div class="m">${breadSvg(shades, 46)}</div><div><b>${text}</b><p>${note}</p></div></div>`)
         .join("")}
-    </div>`
-  ),
-
-  // 3: the popup's two memory bars
-  "screenshot-3-machine": slide(
-    `Knows your <b>RAM and VRAM</b>`,
-    `<p class="sub">Slide to choose how much a model may use.</p>
-     <div class="fill">${popup("popup-machine.png", 318, 71)}${popup("popup-machine.png", 443, 100)}</div>
-     <p style="font-size:30px;color:#c9bfb0">Live free VRAM comes from an optional local helper.</p>`
-  ),
-
-  // 4: the popup's imagined machine, and one file's mark on both machines
-  "screenshot-4-whatif": slide(
-    `<b>What if</b> you had more memory?`,
-    `<div class="fill">${popup("popup-whatif.png", 318, 62)}${popup("popup-whatif.png", 439, 62)}
-      <div class="vs">
-        <div><p>Your machine</p>${chip("hf-panel", "Q8_0", 1, 3.3)}</div>
-        <div class="to">→</div>
-        <div style="padding-left:40px"><p>With 24 GiB of VRAM</p>${chip("hf-panel-whatif", "Q8_0", 4, 3.3)}</div>
       </div>
-    </div>`
+    </div></div>`
   ),
 
-  // 5: privacy
-  "screenshot-5-privacy": slide(
+  // 3: the breakdown that opens on a mark
+  "screenshot-3-breakdown": slide(
+    `Hover a mark <b>for the exact split</b>`,
+    `<div class="fill"><div class="cols">
+      ${crop("hf-panel-moe-tip.png", panels["hf-panel-moe"].width, { x: 9, y: 0.5, w: 480, h: 350, scale: 1.6 })}
+      <div class="notes">
+        <div><b>Layers and experts</b><p>How many go to VRAM and how many to RAM</p></div>
+        <div><b>Every GiB</b><p>Weights, KV cache, compute and buffers</p></div>
+        <div><b>Any context</b><p>Move the slider and all marks update</p></div>
+      </div>
+    </div></div>`
+  ),
+
+  // 4: the popup, its two halves side by side
+  "screenshot-4-machine": slide(
+    `Knows your <b>RAM and VRAM</b>`,
+    `<div class="fill"><div class="cols">
+      <div>${popup("popup-machine.png", 0, 232, 1.42)}
+        <ul><li><b>Off, Manual or Auto</b> check</li><li>Slide to set <b>how much a model may use</b></li><li>Live free VRAM comes from an <b>optional local helper</b></li></ul>
+      </div>
+      ${popup("popup-machine.png", 234, 384, 1.42)}
+    </div></div>`
+  ),
+
+  // 5: the popup's imagined machine, and the same quants on both machines
+  "screenshot-5-whatif": slide(
+    `<b>What if</b> you had more memory?`,
+    `<p class="sub">The marks on open Hugging Face pages follow the sliders.</p>
+     <div class="fill"><div class="cols">
+      ${popup("popup-whatif.png", 234, 356, 1.42)}
+      <div class="ba">
+        <p>Your machine: <b>8 GiB of VRAM</b></p>
+        ${quants("hf-panel")}
+        <p style="margin-top:20px">What if: <b>24 GiB of VRAM</b></p>
+        ${quants("hf-panel-whatif")}
+      </div>
+    </div></div>`
+  ),
+
+  // Spare: privacy (the store takes five screenshots at most)
+  "spare-privacy": slide(
     `Private. <b>Nothing is sent to us.</b>`,
     `<div class="fill"><div class="grid">
       <div class="card"><b>A few MB</b><p>Reads the file header, never the whole model</p></div>

@@ -4,6 +4,8 @@
 // slide can show a part of it two or three times larger and still sharp, and <NAME>.json: where its parts are, css px.
 //   npm run build && node store/capture-hf.mjs
 //   NAME=hf-panel-moe HF_URL=https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF CTX=131072 PORT=9334 node store/capture-hf.mjs
+//   PAGE=1 also writes <NAME>-page.png: the top of the whole model page (@2x). TIP=<quant> also writes <NAME>-tip.png and .json: the panel with
+//   "More details" on and the pointer on that quant's mark, so the breakdown is open.
 //   NAME=hf-panel-whatif WHATIF=1 node store/capture-hf.mjs     (after hf-panel: it reuses the header facts that run read)
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -127,6 +129,27 @@ try {
     const rel = (b) => b && { x: +(b.x - x0).toFixed(1), y: +(b.y - y0).toFixed(1), w: +b.w.toFixed(1), h: +b.h.toFixed(1) };
     writeFileSync(join(out, `${NAME}.json`), JSON.stringify({ url: URL_, ctx: CTX, scale: 4, width: +(x1 - x0).toFixed(1), height: +(y1 - y0).toFixed(1), slider: rel(parts.slider), chips: parts.chips.map((q) => ({ text: q.text, slices: q.slices, ...rel(q) })) }, null, 1) + "\n");
     console.log("captured", NAME);
+    if (process.env.TIP) {
+      await ev(`document.querySelector(".lt-info-more input").checked || document.querySelector(".lt-info-more input").click()`);
+      await sleep(400);
+      const at = await ev(`(() => { const b = [...document.querySelectorAll('div[class*="group/gguf"] button')].find((b) => b.innerText.replace(/\\s+/g, " ").trim().startsWith(${JSON.stringify(process.env.TIP + " ")})); const r = b.querySelector(".lt-mark").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0] - 40, y: at[1] + 12 });
+      await sleep(150);
+      await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+      await sleep(700);
+      const tip = await ev(`(() => { const e = document.querySelector(".lt-tip"); if (!e) return null; const r = e.getBoundingClientRect(); return { text: e.innerText, x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+      if (!tip?.w) throw new Error("the breakdown did not open");
+      writeFileSync(join(out, `${NAME}-tip.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: false })).data, "base64"));
+      writeFileSync(join(out, `${NAME}-tip.json`), JSON.stringify({ width: +(x1 - x0).toFixed(1), height: +(y1 - y0).toFixed(1), quant: process.env.TIP, tip: { ...rel(tip), text: tip.text } }, null, 1) + "\n");
+      console.log("captured", `${NAME}-tip`);
+    }
+    if (process.env.PAGE) {
+      const [w, h] = [1100, 760]; // the narrowest page that still has the model card and the panel side by side
+      await c.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: false });
+      await sleep(1500);
+      writeFileSync(join(out, `${NAME}-page.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+      console.log("captured", `${NAME}-page`);
+    }
   }
   c.close();
 } finally {
