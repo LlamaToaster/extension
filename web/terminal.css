@@ -70,6 +70,8 @@
 
 /* Memory bars: block characters' look, square. */
 :root[data-skin="terminal"] .bar { height: 10px; background: repeating-linear-gradient(90deg, var(--bar-free) 0 6px, transparent 6px 8px); border: 0; }
+/* What if: the imagined part goes on in the same blocks, at the same height. */
+:root[data-skin="terminal"] .wi-bar { height: 10px; -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
 
 /* Context slider as a progress bar of blocks: "[█████░░░░░░░]", the thumb a block cursor. */
 :root[data-skin="terminal"] input[type=range]::-webkit-slider-runnable-track {

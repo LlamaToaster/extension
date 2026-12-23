@@ -551,6 +551,8 @@ h2 { text-transform: none; letter-spacing: 0; font-family: "Barlow", system-ui, 
 
 .bar { border: 0; border-radius: 4px; overflow: hidden; }
 .legend-bar .sw { border-radius: 2px; border-color: transparent; }
+/* One bar in two parts: round at its ends, flat where the real memory meets the imagined. */
+.wi-real { border-radius: 4px 0 0 4px; }
 .wi-proj { border: 0; border-radius: 0 4px 4px 0; }
 input[type="number"] { border-radius: 6px; border-color: var(--border-strong); }
 button.primary, button.ghost { border-radius: 8px; }
