@@ -10,6 +10,7 @@
 
 import { buildTensorLayerBreakdown, parseGgufInfo, rowTablesReadLazily, type TensorSize } from "../shared/gguf";
 import type { KvLayout, TensorLayerBreakdown } from "../shared/vramEstimate";
+import { shardNames } from "./fileMap";
 import { rateLimitError } from "./rateLimit";
 
 export const CHUNK_BYTES = 2 * 1024 * 1024;
@@ -17,6 +18,9 @@ export const CHUNK_BYTES = 2 * 1024 * 1024;
 // have a 6-11 MiB header, so one request covers them; a header that is longer
 // is finished in CHUNK_BYTES steps.
 const FIRST_CHUNK_BYTES = 8 * 1024 * 1024;
+// Parts after the first hold no vocabulary, only their tensor list (about
+// 70 bytes a tensor).
+const LATER_PART_CHUNK_BYTES = 256 * 1024;
 const CHUNK_TIMEOUT_MS = 90_000;
 // Same ceiling the worker uses (worker/src/headerFit.ts HEADER_MAX_BYTES).
 const HEADER_MAX_BYTES = 64 * 1024 * 1024;
@@ -160,15 +164,6 @@ function walkHeader(buf: Uint8Array): TensorWalk | "more" | null {
   }
 }
 
-/** Every shard of a split GGUF, else the file itself. */
-export function shardNames(file: string): string[] {
-  const m = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i.exec(file);
-  if (!m) return [file];
-  const total = Number(m[3]);
-  if (!(total >= 1 && total <= 1000)) return [file];
-  return Array.from({ length: total }, (_, i) => `${m[1]}-${String(i + 1).padStart(5, "0")}-of-${m[3]}.gguf`);
-}
-
 export function resolveUrl(repo: string, file: string, revision = "main"): string {
   const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
   return `https://huggingface.co/${enc(repo)}/resolve/${encodeURIComponent(revision)}/${enc(file)}`;
@@ -181,8 +176,8 @@ interface ShardHeader {
   fetched: number;
 }
 
-/** Range-reads one shard until its header ends: 8 MiB first, then 2 MiB steps. */
-async function fetchShardHeader(url: string, onBytes: (n: number) => void, signal?: AbortSignal): Promise<ShardHeader> {
+/** Range-reads one shard until its header ends: `firstChunk` bytes, then 2 MiB steps. */
+async function fetchShardHeader(url: string, firstChunk: number, onBytes: (n: number) => void, signal?: AbortSignal): Promise<ShardHeader> {
   let held = new Uint8Array(0);
   let size = NaN;
   let fetched = 0;
@@ -194,7 +189,7 @@ async function fetchShardHeader(url: string, onBytes: (n: number) => void, signa
   let credentials: RequestCredentials = "omit";
   for (;;) {
     const start = held.length;
-    const end = start + (start === 0 ? FIRST_CHUNK_BYTES : CHUNK_BYTES) - 1;
+    const end = start + (start === 0 ? firstChunk : CHUNK_BYTES) - 1;
     // A request that stalls without failing would hold the whole check; give each chunk its own deadline.
     const ctl = new AbortController();
     const stop = () => ctl.abort();
@@ -259,9 +254,9 @@ export interface FactsProgress {
 export async function readModelFacts(
   repo: string,
   file: string,
-  opts: { revision?: string; onProgress?: (p: FactsProgress) => void; signal?: AbortSignal } = {}
+  opts: { revision?: string; /** The model's files when they are not simply its shards (fileMap.ts modelParts). */ parts?: string[]; onProgress?: (p: FactsProgress) => void; signal?: AbortSignal } = {}
 ): Promise<ModelFacts> {
-  const shards = shardNames(file);
+  const shards = opts.parts ?? shardNames(file);
   let fetched = 0;
   let totalBytes = 0;
   const allTensors: TensorSize[] = [];
@@ -271,6 +266,7 @@ export async function readModelFacts(
     opts.onProgress?.({ shard: i + 1, shards: shards.length, fetchedBytes: fetched });
     const h = await fetchShardHeader(
       resolveUrl(repo, shard, opts.revision),
+      i === 0 ? FIRST_CHUNK_BYTES : LATER_PART_CHUNK_BYTES,
       (n) => {
         fetched += n;
         opts.onProgress?.({ shard: i + 1, shards: shards.length, fetchedBytes: fetched });

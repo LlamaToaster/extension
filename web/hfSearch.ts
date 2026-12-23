@@ -3,8 +3,9 @@
 // client/src/modelGrouping.ts groupHfFilesByTier), called straight from the
 // browser: the Hub API answers with CORS, Link header included.
 
-import { auxTags, type AuxTag } from "../shared/hfAuxFiles";
+import { auxTags } from "../shared/hfAuxFiles";
 import { extraQuant } from "../shared/quantName";
+import { TABLE_TAG, tableFiles, type ChipTag } from "../src/fileMap";
 import { rateLimitError } from "../src/rateLimit";
 
 export type HfSortField = "relevance" | "downloads" | "likes" | "newest" | "updated";
@@ -116,7 +117,7 @@ export interface HfQuantChip {
   file: string;
   label: string;
   kind: "quant" | "aux" | "mmproj" | "imatrix";
-  aux?: AuxTag;
+  aux?: ChipTag;
   files: HfFileEntry[];
   sizeBytes: number;
 }
@@ -149,9 +150,10 @@ export function groupHfFilesByTier(files: HfFileEntry[]): HfQuantTier[] {
   const rankOf = (chip: HfQuantChip) => (chip.kind === "mmproj" || chip.kind === "imatrix" ? Infinity : quantBitRank(extractQuant(chip.file.split("/").pop() ?? chip.file)));
   const table = [...chips.values()].filter((c) => c.kind === "quant" || c.kind === "aux");
   const tags = auxTags(table.map((c) => ({ path: c.file, sizeBytes: c.sizeBytes, level: String(rankOf(c)) })));
+  const tables = new Set(tableFiles(files.map((f) => ({ path: f.path, size: f.size_bytes }))));
   const tiers = new Map<number, HfQuantChip[]>();
   for (const chip of chips.values()) {
-    const tag = tags.get(chip.file);
+    const tag = tables.has(chip.file) ? TABLE_TAG : tags.get(chip.file);
     if (tag) Object.assign(chip, { kind: "aux", aux: tag });
     const rank = rankOf(chip);
     tiers.set(rank, [...(tiers.get(rank) ?? []), chip]);

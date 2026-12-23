@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapChipFiles, mapChipsBySize } from "./fileMap";
+import { mapChipFiles, mapChipsBySize, modelParts, tableFiles } from "./fileMap";
 
 const f = (path: string, size = 1000) => ({ path, size });
 
@@ -34,6 +34,27 @@ describe("mapChipFiles", () => {
     const { models, drafts } = mapChipFiles(["Q4_0", "Q8_0"], [f("dspark-MiniCPM-Q4_0.gguf"), f("dspark-MiniCPM-Q8_0.gguf"), f("README.md")]);
     expect(models.size).toBe(0);
     expect([...drafts.values()].map((t) => t.label)).toEqual(["DSPARK", "DSPARK"]);
+  });
+
+  it("a part 2 the repo keeps once as an n-gram table stands in for every quant's missing part", () => {
+    // ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF
+    const GB = 1e9;
+    const files = [f("Q-GSQ-RCO-IQ3_S-00001-of-00002.gguf", 16.6 * GB), f("Q-GSQ-RCO-Q4_K_S-00001-of-00002.gguf", 20.9 * GB), f("mmproj-Q-BF16.gguf", 0.9 * GB), f("ngram/Q-ngram-Q8_0.gguf", 21.8 * GB), f("ngram/Q-ngram-BF16.gguf", 41 * GB)];
+    const chips = [{ label: "IQ3_S", gb: 16.6 }, { label: "Q4_K_S", gb: 20.9 }, { label: "Q8_0", gb: 21.8 }, { label: "BF16", gb: 41 }];
+    const { models, drafts } = mapChipFiles(chips.map((c) => c.label), files);
+    expect([...models.keys()].sort()).toEqual(["IQ3_S", "Q4_K_S"]);
+    expect([...drafts].map(([label, tag]) => [label, tag.label]).sort()).toEqual([["BF16", "N-GRAM"], ["Q8_0", "N-GRAM"]]);
+    expect(mapChipsBySize(chips, files)).toEqual(["Q-GSQ-RCO-IQ3_S-00001-of-00002.gguf", "Q-GSQ-RCO-Q4_K_S-00001-of-00002.gguf", null, null]);
+    // The BF16 table: the checkpoint's own precision.
+    expect(modelParts("Q-GSQ-RCO-Q4_K_S-00001-of-00002.gguf", files)).toEqual(["Q-GSQ-RCO-Q4_K_S-00001-of-00002.gguf", "ngram/Q-ngram-BF16.gguf"]);
+  });
+
+  it("whole splits, a gap with no table and an ngram model stay as they are", () => {
+    const whole = [f("m-Q4_K-00001-of-00002.gguf"), f("m-Q4_K-00002-of-00002.gguf"), f("my-ngram-7B-Q8_0.gguf")];
+    expect(tableFiles(whole)).toEqual([]);
+    expect(mapChipFiles(["Q8_0"], whole).models.get("Q8_0")).toBe("my-ngram-7B-Q8_0.gguf");
+    expect(modelParts("m-Q4_K-00001-of-00002.gguf", whole)).toEqual(["m-Q4_K-00001-of-00002.gguf", "m-Q4_K-00002-of-00002.gguf"]);
+    expect(modelParts("m-Q4_K-00001-of-00002.gguf", [f("m-Q4_K-00001-of-00002.gguf")])).toEqual(["m-Q4_K-00001-of-00002.gguf", "m-Q4_K-00002-of-00002.gguf"]);
   });
 
   it("EAGLE3 drafts get our badge; a model named -MTP- stays a model", () => {
