@@ -16,8 +16,8 @@ import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
-import { mapChipFiles, mapChipsBySize } from "./fileMap";
-import { HF_AUX_LABELS, type AuxTag } from "../shared/hfAuxFiles";
+import { mapChipFiles, mapChipsBySize, modelParts, type ChipTag } from "./fileMap";
+import { HF_AUX_LABELS } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { isRateLimitMessage } from "./rateLimit";
@@ -110,7 +110,9 @@ interface Chip {
   button: HTMLElement;
   mark: HTMLSpanElement;
   file: string | null;
-  /** "skipped": an MTP head or a DFlash/DSpark/EAGLE3 draft, not a model: no mark, no header read. */
+  /** The files that make up the model (fileMap.ts modelParts). */
+  parts?: string[];
+  /** "skipped": an MTP head, a DFlash/DSpark/EAGLE3 draft or an n-gram table, not a model: no mark, no check of its own. */
   state: "idle" | "pending" | "done" | "error" | "skipped";
   facts: ModelFacts | null;
   answer: FitAnswer | null;
@@ -202,7 +204,7 @@ function chipLabel(btn: HTMLElement): string {
 /** Hugging Face puts no badge on an EAGLE3 draft, nor on any chip of a repo of
  * drafts only: ours goes there, in Hugging Face's own badge style and words. */
 const HF_BADGE_CLASSES = "lt-badge flex h-[13px] items-center rounded-[3px] border border-gray-200 px-[3px] text-[10px] font-semibold leading-none text-gray-500 dark:border-gray-700 dark:text-gray-400";
-function badgeChip(c: Chip, tag: AuxTag) {
+function badgeChip(c: Chip, tag: ChipTag) {
   let badge = c.button.querySelector<HTMLSpanElement>(".lt-badge");
   if (!badge) {
     badge = Object.assign(document.createElement("span"), { className: HF_BADGE_CLASSES });
@@ -663,6 +665,7 @@ async function mapChips(p: PageState): Promise<boolean> {
   const bySize = mapChipsBySize(p.chips.map((c) => ({ label: c.label, gb: c.gb })), listing.files);
   p.chips.forEach((c, i) => {
     c.file = bySize[i] ?? models.get(c.label) ?? null;
+    if (c.file) c.parts = modelParts(c.file, listing.files);
     const tag = c.file ? undefined : drafts.get(c.label);
     if (!tag) return;
     c.state = "skipped";
@@ -680,7 +683,7 @@ async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false)
     return;
   }
   try {
-    const res = await ask<{ facts: ModelFacts | null }>({ type: "facts", repo: p.repo, file: c.file, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
+    const res = await ask<{ facts: ModelFacts | null }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
       c.progress = `${(prog.fetchedBytes / 1048576).toFixed(0)} MB${prog.shards > 1 ? ` · part ${prog.shard}/${prog.shards}` : ""}`;
     });
     if (!res.facts) return; // cache miss in cache-only mode
