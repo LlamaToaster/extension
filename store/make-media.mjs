@@ -8,6 +8,7 @@
 //   hf-panel.png           unsloth/gemma-4-12b-it-GGUF at 32k (store/capture-hf.mjs), with hf-panel.json: where each chip is
 //   hf-panel-moe.png       unsloth/gemma-4-26B-A4B-it-GGUF at 128k: the "experts in RAM" and "not enough memory" marks
 //   hf-panel-whatif.png    the first page again, with "What if I had more?" set to 64 GB of RAM and 24 GB of VRAM
+//   hf-panel-8k.png, hf-panel-128k.png   the first page again, at CTX=8192 and CTX=131072
 //   hf-panel-page.png      the top of that model page, 1100 px wide @2x (PAGE=1)
 //   hf-panel-moe-tip.png   the MoE panel with the breakdown open on UD-Q4_K_M (TIP=UD-Q4_K_M)
 //   popup-machine.png      auto-rendered from dist/popup.html (real hardware figures)
@@ -264,7 +265,7 @@ function crop(file, pageWidth, { x, y, w, h, scale, radius = 18, style = "" }) {
   const px = (n) => round(n * scale) + "px";
   return `<div class="shot" style="width:${px(w)};height:${px(h)};border-radius:${radius}px;${style}"><img src="${src(file)}" style="width:${px(pageWidth)};margin:${px(-y)} 0 0 ${px(-x)}"></div>`;
 }
-const panels = Object.fromEntries(["hf-panel", "hf-panel-moe", "hf-panel-whatif"].map((n) => [n, JSON.parse(readFileSync(join(sourceDir, n + ".json"), "utf8"))]));
+const panels = Object.fromEntries(["hf-panel", "hf-panel-moe", "hf-panel-whatif", "hf-panel-8k", "hf-panel-128k"].map((n) => [n, JSON.parse(readFileSync(join(sourceDir, n + ".json"), "utf8"))]));
 /** One quant chip as Hugging Face draws it, with our mark. `slices` is the mark the slide is about: a new capture that grades the quant otherwise must not go unnoticed. */
 function chip(panel, quant, slices, scale) {
   const c = panels[panel].chips.find((q) => q.text.startsWith(quant + " "));
@@ -335,7 +336,7 @@ const jobs = {
   // 1: the whole model page as Hugging Face shows it, and its panel enlarged on top
   "screenshot-1-hf-page": slide(
     `Will this model run <b>on your machine?</b>`,
-    `<p class="sub">See it on the Hugging Face page, before you download.</p>
+    `<p class="sub">Reads the GGUF file itself, right on the model page.</p>
      <div class="fill"><div style="position:relative">
        ${crop("hf-panel-page.png", 1100, { x: 0, y: 0, w: 1100, h: 540, scale: 1168 / 1100, style: "filter:brightness(.96)" })}
        ${crop("hf-panel.png", panels["hf-panel"].width, { x: 9, y: 0.5, w: 480, h: 244, scale: 1.45, style: "position:absolute;right:-22px;bottom:-14px;border:3px solid #f5a623" })}
@@ -369,24 +370,35 @@ const jobs = {
       <div class="notes">
         <div><b>Layers and experts</b><p>How many go to VRAM and how many to RAM</p></div>
         <div><b>Every GiB</b><p>Weights, KV cache, compute and buffers</p></div>
-        <div><b>Any context</b><p>Move the slider and all marks update</p></div>
+        <div><b>0.18% median error</b><p>Memory, checked against llama.cpp on 2,602 files</p></div>
       </div>
     </div></div>`
   ),
 
   // 4: the popup, its two halves side by side
   "screenshot-4-machine": slide(
-    `Knows your <b>RAM and VRAM</b>`,
+    `Counts your <b>real free memory</b>`,
     `<div class="fill"><div class="cols">
       <div>${popup("popup-machine.png", 0, 232, 1.42)}
-        <ul><li><b>Off, Manual or Auto</b> check</li><li>Slide to set <b>how much a model may use</b></li><li>Live free VRAM comes from an <b>optional local helper</b></li></ul>
+        <ul><li>Calculators assume an <b>empty card</b></li><li>Slide to set <b>how much a model may use</b></li><li>Live free VRAM comes from an <b>optional local helper</b></li><li><b>No account, no tracking</b></li></ul>
       </div>
       ${popup("popup-machine.png", 234, 384, 1.42)}
     </div></div>`
   ),
 
-  // 5: the popup's imagined machine, and the same quants on both machines
-  "screenshot-5-whatif": slide(
+  // 5: the same files at a short and at a long context
+  "screenshot-5-context": slide(
+    `How well it fits <b>at your context</b>`,
+    `<p class="sub">Move the slider and the marks update on the spot.</p>
+     <div class="fill"><div class="cols ba">
+      ${[["hf-panel-8k", "8k"], ["hf-panel-128k", "128k"]]
+        .map(([panel, ctx]) => `<div><p>8 GiB card, <b>${ctx} tokens</b></p>${crop(panel + ".png", panels[panel].width, { x: 9, y: 47, w: 480, h: 390, scale: 568 / 480 })}</div>`)
+        .join("")}
+    </div></div>`
+  ),
+
+  // Spare: the popup's imagined machine, and the same quants on both machines
+  "spare-whatif": slide(
     `<b>What if</b> you had more memory?`,
     `<p class="sub">The marks on open Hugging Face pages follow the sliders.</p>
      <div class="fill"><div class="cols">
@@ -400,7 +412,7 @@ const jobs = {
     </div></div>`
   ),
 
-  // Spare: privacy (the store takes five screenshots at most)
+  // Spare: privacy
   "spare-privacy": slide(
     `Private. <b>Nothing is sent to us.</b>`,
     `<div class="fill"><div class="grid">
