@@ -141,7 +141,7 @@ Everything for the submission is in [`store/`](store):
 
 - [LISTING.md](store/LISTING.md): store text, permission justifications, data-usage answers, reviewer notes, and the extension-ID steps (the store assigns its own ID, so the native-messaging host has to learn it).
 - [PRIVACY_POLICY.md](store/PRIVACY_POLICY.md): the privacy policy.
-- `media/`: icon, screenshots and promo tiles. The screenshots are real captures (`media/source/`) laid out by `node store/make-media.mjs` (needs `npm run build` for the fonts and a local Chrome).
+- `media/`: icon, screenshots and promo tiles. The screenshots are real captures (`media/source/`) laid out by `node store/make-media.mjs` (needs `npm run build` for the fonts and a local Chrome). `media/archive-0.3.2/` keeps the previous set.
 
 ## License
 
