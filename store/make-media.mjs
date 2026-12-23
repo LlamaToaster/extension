@@ -324,7 +324,7 @@ h1 b{color:#f5a623;font-weight:600}
 .card b{display:block;font:600 76px/1 "Barlow Condensed",sans-serif;color:#f5a623;letter-spacing:.01em;text-transform:uppercase}
 .card p{font-size:38px;line-height:1.22;color:#f4efe6;margin-top:18px}
 .logo{display:flex;align-items:center}
-.pills{display:flex;gap:10px;margin-top:16px}
+.pills{display:flex;gap:10px;margin-top:12px}
 .pill{display:flex;align-items:center;gap:8px;background:#faf8f5;color:#2c2520;border-radius:9px;padding:8px 11px;font:600 20px/1 Barlow,sans-serif}
 `;
 
@@ -428,9 +428,10 @@ const jobs = {
     440,
     280,
     page(`
-      <div style="position:absolute;left:24px;top:20px;right:20px">
+      <div style="position:absolute;left:24px;top:14px;right:20px">
         <div class="logo" style="gap:12px"><img src="${icons}/llama.png" style="width:64px;height:64px"><img src="${icons}/wordmark.png" style="height:36px"></div>
-        <h1 style="font-size:49px;line-height:1.02;margin-top:14px">Will this local<br>model <b>run?</b></h1>
+        <h1 style="font-size:47px;line-height:1.02;margin-top:8px">Will this local<br>model <b>run?</b></h1>
+        <p style="font-size:21px;line-height:1.2;color:#e2d9ca;margin-top:5px">See it right on Hugging Face</p>
         <div class="pills">
           <div class="pill">${breadSvg([1, 2, 3, 4], 21, false)}Q4_K_M</div>
           <div class="pill">${breadSvg([1, 2], 21, false)}Q6_K</div>
@@ -440,25 +441,18 @@ const jobs = {
     `),
   ],
 
-  // Marquee promo tile (1400x560): brand, headline, four real chips
+  // Marquee promo tile (1400x560): brand, headline, the model page with its panel enlarged on top
   "promo-marquee-1400x560": [
     1400,
     560,
     page(`
-      <div style="position:absolute;left:60px;top:52px">
-        <div class="logo" style="gap:20px"><img src="${icons}/llama.png" style="width:104px;height:104px"><img src="${icons}/wordmark.png" style="height:56px"></div>
-        <h1 style="font-size:88px;margin-top:26px">Will this model<br>run <b>on your<br>machine?</b></h1>
+      <div style="position:absolute;left:56px;top:44px;width:560px">
+        <div class="logo" style="gap:20px"><img src="${icons}/llama.png" style="width:96px;height:96px"><img src="${icons}/wordmark.png" style="height:52px"></div>
+        <h1 style="font-size:82px;margin-top:20px">Will this model<br>run <b>on your<br>machine?</b></h1>
+        <p class="sub" style="font-size:32px;margin-top:14px">Reads the GGUF file itself,<br>right on Hugging Face.</p>
       </div>
-      <div class="fill" style="position:absolute;left:660px;top:40px;right:56px;bottom:40px;gap:18px">
-        ${[
-          ["hf-panel", "Q3_K_M", 4, "<i>All on GPU</i>"],
-          ["hf-panel", "Q4_K_M", 2, "Mostly GPU"],
-          ["hf-panel", "Q8_0", 1, "Mostly RAM"],
-          ["hf-panel-moe", "BF16", 1, "Won't fit"],
-        ]
-          .map(([panel, quant, slices, text]) => `<div class="row"><div class="c" style="width:390px">${chip(panel, quant, slices, 2.8)}</div><b style="font-size:40px">${text}</b></div>`)
-          .join("")}
-      </div>
+      ${crop("hf-panel-page.png", 1100, { x: 38, y: 82, w: 600, h: 240, scale: 1.17, style: "position:absolute;left:624px;top:28px;filter:brightness(.96)" })}
+      ${crop("hf-panel.png", panels["hf-panel"].width, { x: 9, y: 0.5, w: 480, h: 244, scale: 1.52, style: "position:absolute;right:28px;bottom:26px;border:3px solid #f5a623" })}
     `),
   ],
 };
