@@ -46,7 +46,7 @@ Open a model page, click the toaster, and hover a mark for the verdict. Tick Mor
 LlamaToaster reads only the model's own header (a few megabytes per quant, with small HTTP range requests; never the model itself) and places it on your GPU and RAM the way llama.cpp's own fit logic does, including the KV cache for your chosen context and MoE layouts. It covers the architectures llama.cpp supports and works with Windows, macOS and Linux machines.
 
 ▶ HOW ACCURATE IS IT
-Memory estimates are typically within about 10% of what llama.cpp actually uses; a few models are further off. Measured speed and memory on your own hardware will come from the LlamaToaster app (coming soon, llamatoaster.com).
+We compared it with llama.cpp's own llama-fit-params on 2,602 GGUF files from about 100 model families, at three context lengths on five machines: the median memory error is 0.18%. A few models are further off. Measured speed and memory on your own hardware will come from the LlamaToaster app (coming soon, llamatoaster.com).
 
 ▶ THIS MACHINE
 The popup shows your CPU, RAM (with type and speed when known) and GPU. Choose how much memory to keep free, or use what your apps hold right now. Override the VRAM size or the memory type (dedicated, unified, CPU only) if the detection is wrong. On a Mac with Apple silicon, one Memory bar shows all of RAM and the part the GPU can use.
@@ -80,11 +80,11 @@ Open source (MIT): github.com/LlamaToaster/extension
 | Slot | File | Size |
 |---|---|---|
 | Store icon | `media/icon-128.png` | 128×128 |
-| Screenshots (1–5) | `media/screenshot-1-hf-page.png` … `screenshot-5-whatif.png` | 1280×800 |
+| Screenshots (1–5) | `media/screenshot-1-hf-page.png` … `screenshot-5-context.png` | 1280×800 |
 | Small promo tile (required) | `media/promo-small-440x280.png` | 440×280 |
 | Marquee promo tile (optional) | `media/promo-marquee-1400x560.png` | 1400×560 |
 
-Screenshot order and what each shows: 1 the model page of `unsloth/gemma-4-12b-it-GGUF` with its GGUF panel enlarged on top; 2 the whole list of quants and what each mark means; 3 the breakdown that opens on a mark (`unsloth/gemma-4-26B-A4B-it-GGUF`, `UD-Q4_K_M`: layers, experts, GiB); 4 the whole popup (free VRAM measured by the local helper); 5 "What if I had more?" (`64 GiB · 2× yours`, `24 GiB · 3× yours`) and the same quants on both machines. `media/spare-privacy.png` is a spare: the store takes five screenshots at most.
+Screenshot order and what each shows: 1 the model page of `unsloth/gemma-4-12b-it-GGUF` with its GGUF panel enlarged on top; 2 the whole list of quants and what each mark means; 3 the breakdown that opens on a mark (`unsloth/gemma-4-26B-A4B-it-GGUF`, `UD-Q4_K_M`: layers, experts, GiB); 4 the whole popup (free VRAM measured by the local helper); 5 the same quants at 8k and at 128k tokens. The store takes five screenshots at most, so two more are kept as spares: `media/spare-whatif.png` ("What if I had more?") and `media/spare-privacy.png`.
 
 The store shows screenshots at about half their size, so each slide has one headline and whole pieces of the real interface at 1.2 to 1.6 times their size. Regenerate everything with `npm run build && node store/make-media.mjs`; the Hugging Face captures come from `node store/capture-hf.mjs` (see its first lines). The images used up to version 0.3.2 are kept in `media/archive-0.3.2/`.
 
@@ -130,6 +130,6 @@ The Web Store build has the ID `lmgiomdgkifkclhigbnagcafibbegjmg`. The unpacked 
 
 - [ ] Bump `version` (the store rejects a repeat) and run `npm run package`.
 - [ ] Read the detailed description above against what changed since the live version, and update it here and in the dashboard.
-- [ ] If the popup changed a lot, retake the popup screenshots (4 and 5).
+- [ ] If the popup changed a lot, retake the popup screenshots (4 and `spare-whatif`).
 - [ ] If the extension starts reading or showing a new kind of data, update [PRIVACY_POLICY.md](PRIVACY_POLICY.md) first: the store links to it on `main`.
 - [ ] Optional: submit the same zip to Microsoft Edge Add-ons (free) at partner.microsoft.com/dashboard/microsoftedge.
