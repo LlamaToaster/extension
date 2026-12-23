@@ -19,13 +19,59 @@ export function isAuxiliary(path: string): boolean {
 
 const LATER_SHARD = /-0000[2-9]-of-|-000[1-9]\d-of-|-00[1-9]\d\d-of-/i;
 
+type RepoFile = { path: string; size?: number | null };
+
+/** Every shard of a split GGUF, else the file itself. */
+export function shardNames(file: string): string[] {
+  const m = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i.exec(file);
+  if (!m) return [file];
+  const total = Number(m[3]);
+  if (!(total >= 1 && total <= 1000)) return [file];
+  return Array.from({ length: total }, (_, i) => `${m[1]}-${String(i + 1).padStart(5, "0")}-of-${m[3]}.gguf`);
+}
+
+/** A badge for a chip that is not a model by itself: a draft's (shared/hfAuxFiles.ts) or TABLE_TAG. */
+export type ChipTag = Pick<AuxTag, "label" | "tooltip">;
+export const TABLE_TAG: ChipTag = {
+  label: "N-GRAM",
+  tooltip: "N-gram table: a lookup table the models in this repo read row by row from the SSD. It is their last part, not a standalone model.",
+};
+
+const TABLE_NAME = /(?:^|[-_./])(?:n-?gram|engram|ple)(?:[-_./]|$)/i;
+
+/** Lookup tables a repo stores once for all its quants, largest (closest to the
+ * checkpoint) first. ISTA-DASLab's Qwen4 repo has "…-Q4_K_S-00001-of-00002.gguf"
+ * with no part 2 beside it: part 2 is the n-gram table, the same for every
+ * quant, kept in "ngram/" for the user to link under that name. Only a repo with
+ * such a gap has any: elsewhere "ngram" in a name says nothing. */
+export function tableFiles(files: RepoFile[]): string[] {
+  const have = new Set(files.map((f) => f.path));
+  const gap = files.some((f) => /-00001-of-\d{5}\.gguf$/i.test(f.path) && shardNames(f.path).some((s) => !have.has(s)));
+  if (!gap) return [];
+  return files
+    .filter((f) => /\.gguf$/i.test(f.path) && !/-\d{5}-of-\d{5}\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && TABLE_NAME.test(f.path))
+    .toSorted((a, b) => (b.size ?? 0) - (a.size ?? 0))
+    .map((f) => f.path);
+}
+
+/** The files a model is made of: its shards, with the one the repo lacks
+ * replaced by the shared lookup table (tableFiles). */
+export function modelParts(file: string, files: RepoFile[]): string[] {
+  const names = shardNames(file);
+  const have = new Set(files.map((f) => f.path));
+  const missing = names.filter((n) => !have.has(n));
+  const table = missing.length === 1 ? tableFiles(files)[0] : undefined;
+  return table ? names.map((n) => (n === missing[0] ? table : n)) : names;
+}
+
 export interface ChipFiles {
   /** Chip label to the model file it stands for. */
   models: Map<string, string>;
   /** Chip labels that stand for an MTP head or a DFlash/DSpark/EAGLE3 draft
-   * Hugging Face shows without a badge: they get our badge (worded like
-   * Hugging Face's) instead of a mark, and their headers are never read. */
-  drafts: Map<string, AuxTag>;
+   * Hugging Face shows without a badge, or for a lookup table kept apart
+   * (tableFiles): they get our badge (worded like Hugging Face's) instead of a
+   * mark and no fit check of their own. */
+  drafts: Map<string, ChipTag>;
 }
 
 /** Splits a repo's GGUFs into models and drafts (shared/hfAuxFiles.ts) and
@@ -36,11 +82,15 @@ export interface ChipFiles {
 export function mapChipFiles(labels: string[], files: { path: string; size?: number | null }[]): ChipFiles {
   const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && !LATER_SHARD.test(f.path));
   const tags = auxTags(ggufs.map((f) => ({ path: f.path, sizeBytes: f.size ?? 0, level: "" })));
-  const paths = ggufs.map((f) => f.path);
+  const tables = tableFiles(files);
+  const paths = ggufs.map((f) => f.path).filter((p) => !tables.includes(p));
   const models = matchLabels(labels, paths.filter((p) => !tags.has(p)));
-  const drafts = new Map<string, AuxTag>();
+  const drafts = new Map<string, ChipTag>();
   for (const [label, path] of matchLabels(labels, paths.filter((p) => tags.get(p)?.byHf === false))) {
     if (!models.has(label)) drafts.set(label, tags.get(path)!);
+  }
+  for (const label of matchLabels(labels, tables).keys()) {
+    if (!models.has(label) && !drafts.has(label)) drafts.set(label, TABLE_TAG);
   }
   return { models, drafts };
 }
@@ -68,7 +118,8 @@ function modelBytes(path: string, files: { path: string; size?: number | null }[
 export function mapChipsBySize(chips: { label: string; gb: number | null }[], files: { path: string; size?: number | null }[]): (string | null)[] {
   const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && !LATER_SHARD.test(f.path));
   const tags = auxTags(ggufs.map((f) => ({ path: f.path, sizeBytes: f.size ?? 0, level: "" })));
-  const paths = ggufs.map((f) => f.path).filter((p) => !tags.has(p));
+  const tables = tableFiles(files);
+  const paths = ggufs.map((f) => f.path).filter((p) => !tags.has(p) && !tables.includes(p));
   const labels = [...new Set(chips.map((c) => c.label))];
   const byLen = [...labels].sort((a, b) => b.length - a.length);
   // A file belongs to the longest label it ends with, else (quant glued to a letter) the longest it ends with plain.

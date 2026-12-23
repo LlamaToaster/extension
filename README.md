@@ -67,7 +67,7 @@ Click the toolbar button. The **Side panel** button docks the same page in Chrom
 
 ## How it sizes a model
 
-1. It lists the repo's files and matches each chip to its `.gguf`. For a split model, that is shard 1 plus every other part.
+1. It lists the repo's files and matches each chip to its `.gguf`. For a split model, that is shard 1 plus every other part. When a repo keeps the last part once for all its quants, as an n-gram table in a folder of its own (`ngram/`), that table is read as the missing part, and its own chip gets an "N-GRAM" badge instead of a mark.
 2. It reads only the GGUF header (metadata and tensor list) with HTTP range requests, **2 MB per request**, and stops where the header ends. That is about 6 MB for a typical file and never touches the weights. Headers are cached in `chrome.storage.local`, so a page you open again shows its marks straight away.
 3. It runs the same code as the app (`shared/` here is a copy of the app's, see [shared/README.md](shared/README.md)): `shared/gguf.ts` parses the header, `shared/fitSimulate.ts` places the model the way `llama-fit-params` does (output layer and blocks onto the GPU, MoE experts moved to the CPU first), `shared/fitLevel.ts` picks the level and `shared/fitGrade.ts` the bread grade.
 

@@ -7,6 +7,7 @@
 // way the extension can (chrome.system.*), so RAM and VRAM are typed in; the
 // GPU name is detected from WebGL and looked up in the same table.
 
+import { modelParts } from "../src/fileMap";
 import { readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
 import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
@@ -295,6 +296,7 @@ async function toggleRepo(repo: string) {
 async function readRepoHeaders(repo: string) {
   const files = filesByRepo.get(repo);
   if (!Array.isArray(files)) return;
+  const listing = files.map((f) => ({ path: f.path, size: f.size_bytes }));
   const queue = groupHfFilesByTier(files).flatMap((t) => t.chips).filter((c) => c.kind === "quant" && !chipFits.has(fitKey(repo, c.file)));
   const worker = async () => {
     for (;;) {
@@ -302,7 +304,7 @@ async function readRepoHeaders(repo: string) {
       if (!chip) return;
       const key = fitKey(repo, chip.file);
       try {
-        chipFits.set(key, { facts: await readModelFacts(repo, chip.file) });
+        chipFits.set(key, { facts: await readModelFacts(repo, chip.file, { parts: modelParts(chip.file, listing) }) });
       } catch (err) {
         chipFits.set(key, { error: shownError(err) });
       }
