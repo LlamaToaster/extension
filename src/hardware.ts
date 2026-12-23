@@ -25,7 +25,8 @@ const UNIFIED_PATTERNS = [
   /Intel.*Arc.*(1[34]0V|Graphics)\b/i,
   /Radeon\s*\(TM\)\s*Graphics/i,
   /Radeon\s*Graphics/i,
-  /Radeon.*\b(6[0-9]0M|7[0-9]0M|8[0-9]0M|8[0-9]0S|Vega\s*\d+\b(?!\s*(56|64)))/i,
+  /Radeon.*\b(6[0-9]0M|7[0-9]0M|8[0-9]0M|8[0-9]0S|80[4-6]0S|Vega\s*\d+\b(?!\s*(56|64)))/i,
+  /\bGB10\b|dgx spark/i, // NVIDIA GB10 (DGX Spark)
   /Adreno/i,
   /Mali/i,
 ];
