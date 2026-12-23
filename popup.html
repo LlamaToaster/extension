@@ -53,7 +53,7 @@
       <div class="real" id="ramReal">
         <div class="row"><span class="k">RAM</span><span class="v" id="ram">…</span></div>
         <div class="bar" id="ramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i></div>
-        <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="Keep free: RAM the model may use"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
+        <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="Keep free: RAM the model may use"><span class="lbl use">Use</span><span class="lbl free">Keep free</span><i class="lever"></i><span class="val use"></span><span class="val free"></span></div>
       </div>
       <div class="wi">
         <div class="row"><span class="k" id="whatIfRamLabel">RAM</span><span class="v" id="whatIfVal_ram"></span></div>
@@ -95,7 +95,7 @@
           </span>
         </div>
         <div class="bar" id="vramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i><i class="reach"></i></div>
-        <div class="keep-track" id="vramKeep" role="slider" tabindex="0" aria-label="Keep free: GPU memory the model may use"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
+        <div class="keep-track" id="vramKeep" role="slider" tabindex="0" aria-label="Keep free: GPU memory the model may use"><span class="lbl use">Use</span><span class="lbl free">Keep free</span><i class="lever"></i><span class="val use"></span><span class="val free"></span></div>
         <div class="legend-bar" id="legendBar">
           <span><b class="sw free"></b>free</span><span><b class="sw other"></b>in use</span><span id="legendReach" hidden><b class="sw reach"></b>GPU can use</span><span id="legendLlama"><b class="sw llama"></b><span id="legendLlamaText">LlamaToaster (RAM)</span></span>
           <button type="button" class="fold-head worker-head" id="workerHead" aria-expanded="false" aria-controls="workerBody" hidden>

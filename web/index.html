@@ -63,7 +63,7 @@
 
         <div class="row"><span class="k">RAM</span><span class="v"><input id="ram" type="number" min="1" step="1" inputmode="decimal"> GB</span></div>
         <div class="bar" id="ramBar"><i class="keep"></i><i class="edge"></i></div>
-        <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="RAM to keep free"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
+        <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="Keep free: RAM the model may use"><span class="lbl use">Use</span><span class="lbl free">Keep free</span><i class="lever"></i><span class="val use"></span><span class="val free"></span></div>
         <div class="row gpu-row"><span class="k">GPU</span>
           <span class="v"><span id="gpu">…</span><br>
             <select id="memType" class="sub" aria-label="Memory type">
@@ -76,7 +76,7 @@
         </div>
         <div class="row"><span class="k">VRAM</span><span class="v"><input id="vram" type="number" min="0" step="0.5" inputmode="decimal" placeholder="?"> GB</span></div>
         <div class="bar" id="vramBar"><i class="keep"></i><i class="edge"></i></div>
-        <div class="keep-track" id="vramKeep" role="slider" tabindex="0" aria-label="GPU memory to keep free"><span class="lbl">Keep free</span><i class="lever"></i><span class="val"></span></div>
+        <div class="keep-track" id="vramKeep" role="slider" tabindex="0" aria-label="Keep free: GPU memory the model may use"><span class="lbl use">Use</span><span class="lbl free">Keep free</span><i class="lever"></i><span class="val use"></span><span class="val free"></span></div>
         <div class="note" id="detected"></div>
         </div>
         <div class="note" id="machineNote"></div>

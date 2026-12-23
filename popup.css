@@ -361,8 +361,8 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .vram-tip ol { margin: 0; padding-left: 16px; }
 .vram-tip li { margin: 3px 0; }
 .vram-tip a { color: var(--accent-text); }
-/* Keep free: a toaster-lever paddle under each memory bar, on one line with
-   its label. Where it stands is where the model's share ends; the part of the
+/* Keep free: a toaster-lever paddle under each memory bar, over one line with
+   the labels and the two amounts. Where it stands is where the model's share ends; the part of the
    bar right of it (kept free) is dimmed. */
 .bar > i.keep { right: 0; left: auto; background: var(--bar-keep); pointer-events: none; }
 /* Unified memory: the part of RAM the GPU can reach, as soft stripes over the bar (no fill, no tick). */
@@ -375,14 +375,23 @@ button.ghost.tiny { padding: 0 5px; font-size: 11px; line-height: 16px; vertical
 .keep-track { position: relative; height: 24px; margin: -4px 1px 6px; cursor: pointer; user-select: none; touch-action: none; }
 .keep-track:focus-visible { outline: 0; }
 .keep-track:focus-visible .lever { outline: 2px solid var(--focus); outline-offset: 2px; }
-.keep-track .lbl { position: absolute; left: -1px; top: 2px; line-height: 20px; font-size: 12px; color: var(--muted); pointer-events: none; }
+/* "Use" and "Keep free" at the two ends; keepRow.ts fades the one an amount comes up to. */
+.keep-track .lbl { position: absolute; top: 2px; line-height: 20px; font-size: 12px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.keep-track.placed .lbl { transition: opacity 0.15s ease-out; }
+.keep-track .lbl.use { left: -1px; }
+.keep-track .lbl.free { right: -1px; }
+/* The bar's scale, hanging from it: half, quarters, eighths. */
+.keep-track .tick { position: absolute; top: -3px; width: 1px; height: 3px; margin-left: -0.5px; background: var(--scale-dot); pointer-events: none; }
+.keep-track .tick.quarter { height: 5px; }
+.keep-track .tick.half { height: 7px; }
 /* The lever is the context slider's metal knob, narrower: 12 x 18 with a groove. */
 .keep-track .lever { position: absolute; top: -1px; width: 12px; height: 18px; margin-left: -6px; box-sizing: border-box; border: 1px solid var(--knob-border); border-radius: 4px;
   background: linear-gradient(90deg, transparent calc(50% - 1px), var(--knob-groove) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--knob-bg); box-shadow: var(--knob-shadow); cursor: grab; z-index: 1; }
 .keep-track.drag .lever { cursor: grabbing; }
 /* The paddle is thin; what grabs it is an unseen box around it, 25px wide. */
 .keep-track .lever::before { content: ""; position: absolute; inset: -6px -9px; }
-.keep-track .val { position: absolute; top: 2px; line-height: 20px; font-size: 12px; color: var(--accent-text); white-space: nowrap; pointer-events: none; }
+.keep-track .val { position: absolute; left: 0; top: 2px; line-height: 20px; font-size: 12px; color: var(--fg-2); white-space: nowrap; pointer-events: none; }
+.keep-track .val.use { color: var(--accent-text); }
 /* The keep-free levers sit on their bar, like the What if lever. Only the
    lever moves up: the track stays on its row under the bar, so the bar's
    per-app hover names still work. */

@@ -12,6 +12,7 @@ import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
 import { ctxRoller } from "../src/ctxTween";
+import { keepRow } from "../src/keepRow";
 import { CTX_SLIDER_MAX, thinTicks, DEFAULT_SETTINGS, ctxFromSlider, ctxLabel, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "../src/settings";
 import { formatBytes, formatRelativeTime, groupHfFilesByTier, HF_PAGE_SIZE, HF_SORT_OPTIONS, listHfGgufFiles, PARAMS_LABELS, PARAMS_STOPS, paramsBFromText, paramsInRange, searchHfGgufModels, type HfFileEntry, type HfQuantChip, type HfSearchPage, type HfSearchResult, type HfSortField } from "./hfSearch";
 import { gradeSvg, uncheckedSvg } from "../shared/breadMarks";
@@ -877,6 +878,7 @@ type KeepId = "ram" | "vram";
 const KEEP_PRESETS: Record<KeepId, number[]> = { ram: [0, 2048, 4096, 6144, 8192], vram: [0, 512, 1024, 1536, 2048] };
 const KEEP_STEP = 1024 / 10;
 const KEEP_PULL_PX = 4;
+const keepRows: Partial<Record<KeepId, ReturnType<typeof keepRow>>> = {};
 const keepKey = (id: KeepId) => (id === "ram" ? "keepRamGb" : "keepVramGb") as "keepRamGb" | "keepVramGb";
 
 function keepTotalMib(id: KeepId): number {
@@ -897,19 +899,14 @@ function renderKeep(id: KeepId) {
   const [keepEl, edge] = bar.children as unknown as HTMLElement[];
   keepEl.style.width = `${(1 - x) * 100}%`;
   edge.style.left = `${x * 100}%`;
-  const lever = track.querySelector<HTMLElement>(".lever")!;
-  const val = track.querySelector<HTMLElement>(".val")!;
-  lever.style.left = val.style.left = `${x * 100}%`;
-  val.textContent = gb(keep);
-  const lblEnd = track.querySelector<HTMLElement>(".lbl")!.offsetWidth + 8;
-  const leverPx = x * track.clientWidth;
-  if (leverPx - 8 - val.offsetWidth >= lblEnd) val.style.transform = "translateX(calc(-100% - 8px))";
-  else val.style.transform = `translateX(${Math.max(8, lblEnd - leverPx)}px)`;
+  const use = total - keep;
+  (keepRows[id] ??= keepRow(track))(x, gb(use), gb(keep));
+  // As in the popup: the value is what the model may use, so it grows to the right.
   track.setAttribute("aria-valuemin", "0");
   track.setAttribute("aria-valuemax", String(+(total / 1024).toFixed(1)));
-  track.setAttribute("aria-valuenow", String(+(keep / 1024).toFixed(1)));
-  track.setAttribute("aria-valuetext", val.textContent);
-  track.title = `The model may use ${gb(Math.max(0, total - keep))}.`;
+  track.setAttribute("aria-valuenow", String(+(use / 1024).toFixed(1)));
+  track.setAttribute("aria-valuetext", `${gb(use)} for the model, ${gb(keep)} kept free`);
+  track.title = `The model may use ${gb(use)}.`;
 }
 
 function setKeep(id: KeepId, mib: number) {

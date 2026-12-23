@@ -1,5 +1,6 @@
 import { deviceBudget, deviceInUseMib } from "./fit";
 import { ctxRoller } from "./ctxTween";
+import { keepRow } from "./keepRow";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
@@ -363,6 +364,7 @@ const KEEP_PRESETS: Record<KeepId, number[]> = { ram: [0, 2048, 4096, 6144, 8192
 const KEEP_STEP = 1024 / 10;
 const KEEP_PULL_PX = 4;
 let keepDragging: KeepId | null = null;
+const keepRows: Partial<Record<KeepId, ReturnType<typeof keepRow>>> = {};
 
 const keepAmount = (m: KeepModel) => (m.mode === "current" ? m.inUse : m.fixed);
 /** Where a stop puts the lever, 0..1 along the bar: "in use now" sits where in-use starts, a fixed amount that far below the base. */
@@ -384,25 +386,19 @@ function renderKeep(id: KeepId) {
   const [, , keepEl, edge] = bar.children as unknown as HTMLElement[];
   keepEl.style.width = `${(1 - x) * 100}%`;
   edge.style.left = `${x * 100}%`;
-  const lever = track.querySelector<HTMLElement>(".lever")!;
-  const val = track.querySelector<HTMLElement>(".val")!;
-  lever.style.left = val.style.left = `${x * 100}%`;
-  val.textContent = m.mode === "current" ? m.estimate ? gb(keep) : `in use · ${gb(keep)}` : gb(keep);
-  // Left of the lever when it fits there without touching the label; otherwise right of it, and never over the label.
-  const lblEnd = track.querySelector<HTMLElement>(".lbl")!.offsetWidth + 8;
-  const leverPx = x * track.clientWidth;
-  if (leverPx - 8 - val.offsetWidth >= lblEnd) val.style.transform = "translateX(calc(-100% - 8px))";
-  else val.style.transform = `translateX(${Math.max(8, lblEnd - leverPx)}px)`;
+  const use = x * m.total; // the bar left of the lever
+  const kept = m.mode === "current" && !m.estimate ? `in use · ${gb(keep)}` : gb(keep);
+  (keepRows[id] ??= keepRow(track))(x, gb(use), kept);
   // The value is what the model may use, so it grows to the right with the lever and with the
   // Right / Up arrows, as a slider's value should; the text says what is kept free as well.
   track.setAttribute("aria-valuemin", "0");
   track.setAttribute("aria-valuemax", String(+(m.base / 1024).toFixed(1)));
-  track.setAttribute("aria-valuenow", String(+(Math.max(0, m.base - keep) / 1024).toFixed(1)));
-  track.setAttribute("aria-valuetext", `${gb(Math.max(0, m.base - keep))} for the model, ${val.textContent} kept free`);
+  track.setAttribute("aria-valuenow", String(+(use / 1024).toFixed(1)));
+  track.setAttribute("aria-valuetext", `${gb(use)} for the model, ${kept} kept free`);
   track.title =
     m.mode === "current"
       ? "Keeps free what other apps use when a check starts on a page, so the marks don't move as usage changes afterwards."
-      : `The model may use ${gb(Math.max(0, m.base - keep))}${m.base < m.total ? " of what is available" : ""}.`;
+      : `The model may use ${gb(use)}${m.base < m.total ? " of what is available" : ""}.`;
 }
 
 function keepPatch(id: KeepId, choice: number | "current"): Partial<Settings> {
