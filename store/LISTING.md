@@ -80,13 +80,13 @@ Open source (MIT): github.com/LlamaToaster/extension
 | Slot | File | Size |
 |---|---|---|
 | Store icon | `media/icon-128.png` | 128×128 |
-| Screenshots (1–5) | `media/screenshot-1-hf-page.png` … `screenshot-5-privacy.png` | 1280×800 |
+| Screenshots (1–5) | `media/screenshot-1-hf-page.png` … `screenshot-5-whatif.png` | 1280×800 |
 | Small promo tile (required) | `media/promo-small-440x280.png` | 440×280 |
 | Marquee promo tile (optional) | `media/promo-marquee-1400x560.png` | 1400×560 |
 
-Screenshot order and what each shows: 1 the GGUF panel on `unsloth/gemma-4-12b-it-GGUF`, from the toaster and the context slider to the first quants; 2 the five toast marks, each on a real quant chip; 3 the popup's RAM and VRAM bars with `Use` / `Keep free` (free VRAM measured by the local helper); 4 "What if I had more?" (`64 GiB · 2× yours`, `24 GiB · 3× yours`) and the mark of the same `Q8_0` file on both machines; 5 privacy and open source.
+Screenshot order and what each shows: 1 the model page of `unsloth/gemma-4-12b-it-GGUF` with its GGUF panel enlarged on top; 2 the whole list of quants and what each mark means; 3 the breakdown that opens on a mark (`unsloth/gemma-4-26B-A4B-it-GGUF`, `UD-Q4_K_M`: layers, experts, GiB); 4 the whole popup (free VRAM measured by the local helper); 5 "What if I had more?" (`64 GiB · 2× yours`, `24 GiB · 3× yours`) and the same quants on both machines. `media/spare-privacy.png` is a spare: the store takes five screenshots at most.
 
-The store shows screenshots at about half their size, so each slide has one headline and a large cut of the real interface instead of whole windows with small text. Regenerate everything with `npm run build && node store/make-media.mjs`; the Hugging Face captures come from `node store/capture-hf.mjs` (see its first lines). The images used up to version 0.3.2 are kept in `media/archive-0.3.2/`.
+The store shows screenshots at about half their size, so each slide has one headline and whole pieces of the real interface at 1.2 to 1.6 times their size. Regenerate everything with `npm run build && node store/make-media.mjs`; the Hugging Face captures come from `node store/capture-hf.mjs` (see its first lines). The images used up to version 0.3.2 are kept in `media/archive-0.3.2/`.
 
 ## 3. Privacy practices tab
 
@@ -130,6 +130,6 @@ The Web Store build has the ID `lmgiomdgkifkclhigbnagcafibbegjmg`. The unpacked 
 
 - [ ] Bump `version` (the store rejects a repeat) and run `npm run package`.
 - [ ] Read the detailed description above against what changed since the live version, and update it here and in the dashboard.
-- [ ] If the popup changed a lot, retake the popup screenshot (3).
+- [ ] If the popup changed a lot, retake the popup screenshots (4 and 5).
 - [ ] If the extension starts reading or showing a new kind of data, update [PRIVACY_POLICY.md](PRIVACY_POLICY.md) first: the store links to it on `main`.
 - [ ] Optional: submit the same zip to Microsoft Edge Add-ons (free) at partner.microsoft.com/dashboard/microsoftedge.

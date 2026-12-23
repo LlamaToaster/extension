@@ -63,7 +63,7 @@ Click the toolbar button. The **Side panel** button docks the same page in Chrom
 - **Hide memory notices**: a checkbox that turns the memory notice on Hugging Face pages off (and back on).
 - A footer note says these are estimates from the model file, and that the LlamaToaster app, coming soon, will measure speed and memory on your machine.
 
-![The popup, "This machine" panel](store/media/screenshot-3-machine.png)
+![The popup, "This machine" panel](store/media/screenshot-4-machine.png)
 
 ## How it sizes a model
 
