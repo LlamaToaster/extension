@@ -6,6 +6,8 @@
 //   NAME=hf-panel-moe HF_URL=https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF CTX=131072 PORT=9334 node store/capture-hf.mjs
 //   PAGE=1 also writes <NAME>-page.png: the top of the whole model page (@2x). TIP=<quant> also writes <NAME>-tip.png and .json: the panel with
 //   "More details" on and the pointer on that quant's mark, so the breakdown is open.
+//   PLAIN=1 also writes <NAME>-before.png and <NAME>-after.png (and .json): Hugging Face's whole "Hardware compatibility"
+//   card without the extension and with it, and <NAME>-page-before.png / <NAME>-page-after.png: the first screen of the model page (1477x1105 @2x), both ways.
 //   NAME=hf-panel-whatif WHATIF=1 node store/capture-hf.mjs     (after hf-panel: it reuses the header facts that run read)
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,7 +50,7 @@ function connect(wsUrl) {
   return { ready, close: () => ws.close(), send: (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); }) };
 }
 const MOCK = {
-  settings: { mode: "manual", ctx: CTX, marginMode: "preset", marginMib: 1024, ramMarginMode: "preset", ramMarginMib: 2048, unifiedOverride: null, cpuOnly: false, sidePanel: false, whatIf: WHATIF, whatIfRamMib: WHATIF ? 65536 : null, whatIfVramMib: WHATIF ? 24576 : null, moreDetails: false, hideNotices: false },
+  settings: { mode: "manual", ctx: CTX, marginMode: "preset", marginMib: 1024, ramMarginMode: "preset", ramMarginMib: 2048, unifiedOverride: null, cpuOnly: false, sidePanel: false, whatIf: WHATIF, whatIfRamMib: WHATIF ? 65536 : null, whatIfVramMib: WHATIF ? 24576 : null, moreDetails: false, hideNotices: !!process.env.PLAIN },
   theme: "light",
   gpu: { name: "AMD Radeon RX 6600 XT", vendor: "amd", architecture: "rdna2", unified: false, noGpu: false, vramMib: 8192, detectedAt: Date.now() },
   ramInfo: { type: "DDR4", mts: 3733, ratedMts: 3733, modules: 2 },
@@ -90,6 +92,17 @@ try {
   await c.send("Page.navigate", { url: URL_ });
   for (let i = 0; i < 120 && !(await ev(`!!document.querySelector('div[class*="group/gguf"] button')`)); i++) await sleep(500);
   await sleep(1500);
+  // Hugging Face's "Hardware compatibility" card, whole, and the first screen of the page, as they are at this moment.
+  const block = async (name) => {
+    await ev(`document.activeElement?.blur(); window.scrollTo(0, 0)`);
+    const b = await ev(`(() => { const rows = [...document.querySelectorAll('div[class*="group/gguf"]')]; let e = rows[0]; while (!rows.every((r) => e.contains(r))) e = e.parentElement; const r = e.parentElement.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+    const clip = { x: b.x, y: b.y, width: b.w, height: b.h, scale: 1 };
+    writeFileSync(join(out, `${name}.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true })).data, "base64"));
+    writeFileSync(join(out, `${name}.json`), JSON.stringify({ url: URL_, width: +clip.width.toFixed(1), height: +clip.height.toFixed(1) }, null, 1) + "\n");
+    writeFileSync(join(out, `${name.replace(NAME, NAME + "-page")}.png`), Buffer.from((await c.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: 1477, height: 1105, scale: 0.5 } })).data, "base64"));
+    console.log("captured", name, clip.width, clip.height);
+  };
+  if (process.env.PLAIN) await block(`${NAME}-before`);
   const css = readFileSync(join(dist, "content.css"), "utf8");
   await ev(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(css)}; document.head.append(s); })()`);
   // The page-side stand-in for the extension's service worker (it answers the content script's port), then the content script.
@@ -112,6 +125,7 @@ try {
   await sleep(2500);
   if (process.env.DEBUG_CDP) console.log("STATE", await ev(`[document.querySelectorAll('.lt-mark').length, document.querySelector('.lt-bar')?.textContent, document.querySelector('.lt-warn')?.textContent].join(' | ')`));
   await ev(`document.activeElement?.blur(); window.scrollTo(0, 0)`);
+  if (process.env.PLAIN) await block(`${NAME}-after`);
   // The panel's parts, from the toaster line to the last row of quants.
   const parts = await ev(`(() => {
     const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };

@@ -10,6 +10,7 @@
 //   hf-panel-whatif.png    the first page again, with "What if I had more?" set to 64 GB of RAM and 24 GB of VRAM
 //   hf-panel-8k.png, hf-panel-128k.png   the first page again, at CTX=8192 and CTX=131072
 //   hf-panel-page.png      the top of that model page, 1100 px wide @2x (PAGE=1)
+//   hf-panel-before.png, hf-panel-after.png   the "Hardware compatibility" card of that page without the extension and with it (PLAIN=1)
 //   hf-panel-moe-tip.png   the MoE panel with the breakdown open on UD-Q4_K_M (TIP=UD-Q4_K_M)
 //   popup-machine.png      auto-rendered from dist/popup.html (real hardware figures)
 //   popup-whatif.png       auto-rendered from dist/popup.html ("What if I had more?" mode)
@@ -409,6 +410,16 @@ const jobs = {
         <p style="margin-top:20px">What if: <b>24 GiB of VRAM</b></p>
         ${quants("hf-panel-whatif")}
       </div>
+    </div></div>`
+  ),
+
+  // Spare: the same card of the same page without the extension and with it
+  "spare-before-after": slide(
+    `The same page, <b>with the answer</b>`,
+    `<div class="fill"><div class="cols ba" style="align-items:flex-start">
+      ${[["hf-panel-before", 356, "Hugging Face as usual: <span>names and sizes</span>"], ["hf-panel-after", 475, "<b>With LlamaToaster: what runs, and how</b>"]]
+        .map(([name, h, text]) => `<div><p>${text}</p>${crop(name + ".png", 481, { x: 0, y: 0, w: 481, h, scale: 568 / 481 })}</div>`)
+        .join("")}
     </div></div>`
   ),
 
