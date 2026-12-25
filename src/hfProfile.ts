@@ -1,18 +1,9 @@
-// The card and the RAM size a user picked in their Hugging Face hardware settings. On a Hugging
-// Face page the extension asks Hugging Face who is signed in (the same request
-// the site makes, sent with the browser's own Hugging Face cookies), then reads
-// that user's public profile: GET /api/users/<name>/overview, field hardwareItems,
-// sent without cookies. The sizes are what the user gave on Hugging Face, not a
-// measurement.
+// The card and the RAM size a user picked in their Hugging Face hardware settings.
+// Hugging Face puts the signed-in user's list into every page it serves them (the
+// data its own header is drawn from), so it is read from the open page: nothing is
+// asked or sent. The sizes are what the user gave on Hugging Face, not a measurement.
 
 import { gpuKey } from "./gpuName";
-import type { VramSource } from "./vramMemory";
-
-/** Hugging Face usernames: letters, digits, "-", "_" and ".". */
-const HF_USERNAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
-
-/** How often a page may ask Hugging Face again while no size is known. */
-export const HF_CHECK_EVERY_MS = 60 * 60 * 1000;
 
 export interface HfHardwareItem {
   /** Kind ("GPU", "CPU" or "Apple Silicon"), maker, model. */
@@ -60,39 +51,17 @@ export function hfRamMib(items: HfHardwareItem[], apple: boolean): number | null
   return hit ? Math.round((hit.mem ?? 0) * 1024) : null;
 }
 
-/** The name of the user signed in to Hugging Face in this browser, or null when nobody is. Sent from a huggingface.co page, so the browser attaches the session cookies. */
-export async function signedInUsername(fetchFn: typeof fetch = fetch): Promise<string | null> {
-  let res: Response;
-  try {
-    res = await fetchFn("https://huggingface.co/api/whoami-v2", { credentials: "same-origin", cache: "no-store" });
-  } catch {
-    return null;
+/** The signed-in user's hardware list from a Hugging Face page; empty when nobody is signed in, the list is empty or the page has none. */
+export function pageHardware(page: ParentNode): HfHardwareItem[] {
+  for (const el of page.querySelectorAll('[data-props*="hardwareItems"]')) {
+    try {
+      const props = JSON.parse(el.getAttribute("data-props") ?? "") as { authLight?: { u?: { hardwareItems?: unknown } } } | null;
+      // authLight.u is the visitor. Other parts of a page can describe other users.
+      const items = props?.authLight?.u?.hardwareItems;
+      if (Array.isArray(items)) return items.filter((i) => i && typeof i === "object") as HfHardwareItem[];
+    } catch {
+      // Not the JSON expected: try the next one.
+    }
   }
-  if (!res.ok) return null;
-  const body = (await res.json().catch(() => null)) as { name?: unknown } | null;
-  return typeof body?.name === "string" && HF_USERNAME.test(body.name) ? body.name : null;
-}
-
-/** The hardware list on a user's public Hugging Face profile; empty when there is none or it can't be read. */
-export async function fetchHfHardware(username: string, fetchFn: typeof fetch = fetch): Promise<HfHardwareItem[]> {
-  const user = username.trim();
-  if (!HF_USERNAME.test(user)) return [];
-  let res: Response;
-  try {
-    res = await fetchFn(`https://huggingface.co/api/users/${encodeURIComponent(user)}/overview`, { credentials: "omit", cache: "no-store" });
-  } catch {
-    return [];
-  }
-  if (!res.ok) return [];
-  const body = (await res.json().catch(() => null)) as { hardwareItems?: unknown } | null;
-  return Array.isArray(body?.hardwareItems) ? (body.hardwareItems as HfHardwareItem[]) : [];
-}
-
-/** Whether a page should ask Hugging Face now: only while the card's size or the RAM's (ramNeeded) is
- * missing, and at most once per HF_CHECK_EVERY_MS. The card's is not when a reading of its own memory
- * exists, or a size better than one typed by hand is remembered. */
-export function hfCheckDue(p: { readingKnown: boolean; saved: { source: VramSource } | null; ramNeeded?: boolean; lastCheckedAt: number | null; now: number }): boolean {
-  const vramNeeded = !p.readingKnown && (!p.saved || p.saved.source === "manual");
-  if (!vramNeeded && !p.ramNeeded) return false;
-  return p.lastCheckedAt == null || p.now - p.lastCheckedAt >= HF_CHECK_EVERY_MS;
+  return [];
 }

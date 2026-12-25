@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HF_CHECK_EVERY_MS, fetchHfHardware, hfCheckDue, hfRamMib, hfVramMib, matchHfCard, matchHfMaker, signedInUsername, skuCore, type HfHardwareItem } from "./hfProfile";
+import { hfRamMib, hfVramMib, matchHfCard, matchHfMaker, pageHardware, skuCore, type HfHardwareItem } from "./hfProfile";
 
 const ITEMS: HfHardwareItem[] = [
   { sku: ["GPU", "NVIDIA", "RTX 3090"], mem: 24, num: 2 },
@@ -9,18 +9,6 @@ const ITEMS: HfHardwareItem[] = [
   { sku: ["GPU", "AMD", "RX 6600 XT"], mem: 8 },
   { sku: ["Apple Silicon", "-", "Apple M4"], mem: 16 },
 ];
-
-/** A fake fetch that answers by URL: the signed-in name, the profile, or an error. */
-function site(routes: Record<string, { status?: number; body: unknown }>, seen: { url: string; init?: RequestInit }[] = []) {
-  const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
-    const u = String(url);
-    seen.push({ url: u, init });
-    const hit = Object.entries(routes).find(([path]) => u.endsWith(path));
-    if (!hit) return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
-    return new Response(JSON.stringify(hit[1].body), { status: hit[1].status ?? 200, headers: { "content-type": "application/json" } });
-  }) as typeof fetch;
-  return { fetchFn, seen };
-}
 
 describe("skuCore", () => {
   it("gives the same core for the profile's name and the browser's name", () => {
@@ -81,64 +69,21 @@ describe("hfRamMib", () => {
   });
 });
 
-describe("fetchHfHardware", () => {
-  it("reads the list from a public profile, without cookies", async () => {
-    const seen: { url: string; init?: RequestInit }[] = [];
-    const { fetchFn } = site({ "/api/users/some-user/overview": { body: { hardwareItems: ITEMS } } }, seen);
-    expect(await fetchHfHardware("some-user", fetchFn)).toEqual(ITEMS);
-    expect(seen[0]?.url).toBe("https://huggingface.co/api/users/some-user/overview");
-    expect(seen[0]?.init?.credentials).toBe("omit");
+describe("pageHardware", () => {
+  /** A page as far as pageHardware looks: elements with a data-props attribute. */
+  const page = (...props: unknown[]) =>
+    ({
+      querySelectorAll: () => props.map((p) => ({ getAttribute: () => (typeof p === "string" ? p : JSON.stringify(p)) })),
+    }) as unknown as ParentNode;
+  it("reads the signed-in user's list from the page's own data", () => {
+    expect(pageHardware(page({ authLight: { u: { hardwareItems: ITEMS } } }))).toEqual(ITEMS);
   });
-  it("is empty for a profile without a list, or an error", async () => {
-    expect(await fetchHfHardware("some-user", site({ "/overview": { body: {} } }).fetchFn)).toEqual([]);
-    expect(await fetchHfHardware("some-user", site({ "/overview": { status: 404, body: {} } }).fetchFn)).toEqual([]);
-    expect(await fetchHfHardware("some-user", (async () => { throw new Error("offline"); }) as typeof fetch)).toEqual([]);
+  it("never takes another user's list", () => {
+    expect(pageHardware(page({ author: { hardwareItems: ITEMS } }, { u: { hardwareItems: ITEMS } }))).toEqual([]);
   });
-  it("sends nothing for an invalid username", async () => {
-    const seen: { url: string }[] = [];
-    const { fetchFn } = site({}, seen);
-    expect(await fetchHfHardware("bad user/../x", fetchFn)).toEqual([]);
-    expect(await fetchHfHardware("", fetchFn)).toEqual([]);
-    expect(seen).toHaveLength(0);
-  });
-});
-
-describe("signedInUsername", () => {
-  it("asks who is signed in from the site itself, so the session cookies go with it", async () => {
-    const seen: { url: string; init?: RequestInit }[] = [];
-    const { fetchFn } = site({ "/api/whoami-v2": { body: { type: "user", name: "some-user" } } }, seen);
-    expect(await signedInUsername(fetchFn)).toBe("some-user");
-    expect(seen[0]?.url).toBe("https://huggingface.co/api/whoami-v2");
-    expect(seen[0]?.init?.credentials).toBe("same-origin");
-  });
-  it("is null when nobody is signed in, the answer has no usable name, or the request fails", async () => {
-    expect(await signedInUsername(site({ "/api/whoami-v2": { status: 401, body: { error: "Invalid username or password." } } }).fetchFn)).toBeNull();
-    expect(await signedInUsername(site({ "/api/whoami-v2": { body: { type: "user", name: "bad name/../x" } } }).fetchFn)).toBeNull();
-    expect(await signedInUsername((async () => { throw new Error("offline"); }) as typeof fetch)).toBeNull();
-  });
-});
-
-describe("hfCheckDue", () => {
-  const now = 10_000_000_000;
-  const base = { readingKnown: false, saved: null, lastCheckedAt: null, now };
-  it("asks when no reading and no remembered size covers the card, and it was never asked", () => {
-    expect(hfCheckDue(base)).toBe(true);
-  });
-  it("does not ask when the browser or a worker already reads the card", () => {
-    expect(hfCheckDue({ ...base, readingKnown: true })).toBe(false);
-    expect(hfCheckDue({ ...base, saved: { source: "worker" } })).toBe(false);
-    expect(hfCheckDue({ ...base, saved: { source: "browser" } })).toBe(false);
-    expect(hfCheckDue({ ...base, saved: { source: "hf" } })).toBe(false);
-  });
-  it("still asks when only a typed size is remembered, since the profile outranks it", () => {
-    expect(hfCheckDue({ ...base, saved: { source: "manual" } })).toBe(true);
-  });
-  it("asks for a missing RAM size even when the card is known", () => {
-    expect(hfCheckDue({ ...base, saved: { source: "hf" }, ramNeeded: true })).toBe(true);
-    expect(hfCheckDue({ ...base, readingKnown: true, ramNeeded: true, lastCheckedAt: now - 1000 })).toBe(false);
-  });
-  it("asks at most once per hour", () => {
-    expect(hfCheckDue({ ...base, lastCheckedAt: now - 1000 })).toBe(false);
-    expect(hfCheckDue({ ...base, lastCheckedAt: now - HF_CHECK_EVERY_MS })).toBe(true);
+  it("skips data it can't read, and is empty when nobody is signed in", () => {
+    expect(pageHardware(page("{not json", { authLight: { u: { hardwareItems: [null, ITEMS[0]] } } }))).toEqual([ITEMS[0]]);
+    expect(pageHardware(page({ authLight: {} }, "null"))).toEqual([]);
+    expect(pageHardware(page())).toEqual([]);
   });
 });

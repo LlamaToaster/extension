@@ -9,9 +9,9 @@
 import toasterSvg from "virtual:toaster-svg";
 import { ctxRoller } from "./ctxTween";
 import { deviceBudget, deviceInUseMib, evaluateFit, ramInUseMib, ramMarginSetting, type FitAnswer } from "./fit";
-import { detectGpu, givenRamMib, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
+import { detectGpu, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
 import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore } from "./vramMemory";
-import { fetchHfHardware, hfCheckDue, hfRamMib, hfVramMib, signedInUsername } from "./hfProfile";
+import { hfRamMib, hfVramMib, pageHardware } from "./hfProfile";
 import { isFirefox } from "./platform";
 import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
@@ -867,44 +867,22 @@ function scan() {
   }
 }
 
-/** On a Hugging Face page, when no reading or remembered size covers this card (or, in Firefox, the RAM):
- * ask Hugging Face who is signed in here and remember the sizes from that
- * user's hardware list. At most once an hour (hfCheckDue). */
+/** Remembers the sizes on the signed-in user's Hugging Face hardware list, read from this page. They are
+ * used only where nothing reads the machine itself (savedVram, givenRamMib). */
 async function lookUpHfHardware() {
+  const items = pageHardware(document);
+  if (!items.length) return;
   let here = gpu;
   if (!here) {
     here = await detectGpu();
     gpu = here;
     await chrome.storage.local.set({ gpu: here });
   }
-  // Only Firefox can lack the RAM's size, and only without the helper: ask the background before asking Hugging Face.
-  let ramNeeded = isFirefox() && givenRamMib(settings) == null;
-  if (ramNeeded) {
-    if (!ram) await refreshRam();
-    ramNeeded = ram?.totalMib == null;
-  }
-  const { hfSignedOutAt } = await chrome.storage.local.get("hfSignedOutAt");
-  const due = hfCheckDue({
-    readingKnown: here.vramMib != null,
-    saved,
-    ramNeeded,
-    lastCheckedAt: typeof hfSignedOutAt === "number" ? hfSignedOutAt : null,
-    now: Date.now(),
-  });
-  if (!due || (!here.name && !ramNeeded)) return;
-  // One attempt per page load. The hour's pause starts only when Hugging Face
-  // answered that nobody is signed in: a failed request or a card missing from
-  // the profile must not lock out the next try (the user may add it, or retry).
-  const user = await signedInUsername();
-  if (!user) {
-    await chrome.storage.local.set({ hfSignedOutAt: Date.now() });
-    return;
-  }
-  const items = await fetchHfHardware(user);
   const vramMib = here.name ? hfVramMib(items, here.name, !!here.modelHidden) : null;
   if (vramMib != null) await rememberVram(here.name, "hf", vramMib);
-  const ramMib = ramNeeded ? hfRamMib(items, /apple/i.test(here.name ?? "")) : null;
-  if (ramMib != null) await setSettings({ hfRamMib: ramMib });
+  // Only Firefox can lack the RAM's size.
+  const ramMib = isFirefox() ? hfRamMib(items, /apple/i.test(here.name ?? "")) : null;
+  if (ramMib != null && ramMib !== settings.hfRamMib) await setSettings({ hfRamMib: ramMib });
 }
 
 async function init() {
