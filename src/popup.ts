@@ -191,8 +191,8 @@ async function renderMemory() {
   // GPU: name · VRAM size (or the memory kind when there is no own VRAM).
   // Without the helper, a software renderer means Chrome lost its GPU: say how to get it back.
   const chromeNoGpu = !helper && !!gpu?.softwareRenderer;
-  const name = helper?.name ?? (chromeNoGpu ? "none found · restart Chrome" : gpu?.noGpu ? "none found" : gpu?.name ?? "unknown");
-  $("gpu").title = !helper && gpu?.modelHidden ? "Firefox doesn't tell extensions the exact model. The local helper reads it." : chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the local helper reads the card directly." : "";
+  const name = helper?.name ?? (chromeNoGpu ? `none found · restart ${firefox ? "Firefox" : "Chrome"}` : gpu?.noGpu ? "none found" : gpu?.name ?? "unknown");
+  $("gpu").title = !helper && gpu?.modelHidden ? "Firefox doesn't tell extensions the exact model. The local helper reads it." : chromeNoGpu ? `${firefox ? "Firefox" : "Chrome"} is drawing without its GPU. Restart it; if it stays this way, update the GPU driver. Installing the local helper reads the card directly.` : "";
   const vram = vramSize(mem);
   if (mem.kind === "vram" && vram != null) parts("gpu", `${name} · ${size(vram)}`);
   else parts("gpu", name);
@@ -825,8 +825,8 @@ async function main() {
 
   renderFit();
   await renderMemory();
-  // The memory speed test was removed; drop any result an older version saved.
-  void chrome.storage.local.remove("bandwidth");
+  // Left by older versions: the memory speed test, and when Hugging Face was last asked who is signed in.
+  void chrome.storage.local.remove(["bandwidth", "hfSignedOutAt"]);
   setInterval(() => void renderMemory(), 2000);
   let askRam = true;
   // The apps lists are the costly part of a reading (the top-RAM query, about 0.8 s on Windows),
