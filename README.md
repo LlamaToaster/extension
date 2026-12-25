@@ -8,7 +8,7 @@
   <a href="https://github.com/LlamaToaster/LlamaToaster/blob/main/DONATE.md"><img src="https://img.shields.io/badge/support-the%20project-C2410C" alt="Support the project"></a>
 </p>
 
-# LlamaToaster for Chrome and Firefox
+# LlamaToaster for Chromium browsers and Firefox
 
 A browser extension for [LlamaToaster](https://github.com/LlamaToaster/LlamaToaster) that answers **"will this local model run on my machine?"** on Hugging Face model pages, before you download anything: how many layers fit in VRAM, what goes to RAM, and what context you can afford. It uses the LlamaToaster web app's own fit logic and marks, so the extension and the Models page give the same answer for the same file.
 
