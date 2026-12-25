@@ -72,7 +72,7 @@ function startDistServer(htmlOverrides) {
   });
 }
 
-function buildPopupHtml({ whatIf }) {
+function buildPopupHtml({ whatIf, firefox = false }) {
   const rawHtml = readFileSync(join(dist, "popup.html"), "utf8");
   const mockSettings = {
     mode: "manual",
@@ -129,6 +129,7 @@ function buildPopupHtml({ whatIf }) {
         },
       ],
       ram: { type: "DDR4", mts: 3733, ratedMts: 3733, modules: 2 },
+      memory: { totalMib: 31.9 * 1024, availableMib: 17.6 * 1024 },
       llamaRamMib: 0,
       topRam: [
         { name: "Chrome", mib: 5200 },
@@ -179,6 +180,13 @@ function buildPopupHtml({ whatIf }) {
       windows: { getCurrent: async () => ({ id: 1 }) },
       sidePanel: { open: async () => {}, setPanelBehavior: async () => {} },
     };
+    if (${firefox}) {
+      // What Firefox gives an extension: no RAM or CPU figures (the helper has the RAM's), a sidebar.
+      delete window.chrome.system;
+      window.chrome.sidebarAction = {};
+      Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0" });
+      Object.defineProperty(navigator, "hardwareConcurrency", { value: 12 });
+    }
   })();
   </script>`;
   return rawHtml
@@ -189,6 +197,7 @@ function buildPopupHtml({ whatIf }) {
 const srv = await startDistServer({
   "/__popup_machine.html": buildPopupHtml({ whatIf: false }),
   "/__popup_whatif.html": buildPopupHtml({ whatIf: true }),
+  "/__popup_firefox.html": buildPopupHtml({ whatIf: false, firefox: true }),
 });
 const port = srv.address().port;
 const shoot = (out, url, w, h, scale, budget) =>
@@ -207,6 +216,7 @@ await Promise.all(
   [
     ["popup-machine", "/__popup_machine.html", 618],
     ["popup-whatif", "/__popup_whatif.html", 590],
+    ["popup-firefox", "/__popup_firefox.html", 618],
   ].map(async ([name, route, height]) => {
     await shoot(join(sourceDir, name + ".png"), `http://127.0.0.1:${port}${route}`, 400, height, 4, 3000);
     console.log("captured", name, `400x${height}@4x`);
@@ -384,6 +394,17 @@ const jobs = {
         <ul><li>Calculators assume an <b>empty card</b></li><li>Slide to set <b>how much a model may use</b></li><li>Live free VRAM comes from an <b>optional local helper</b></li><li><b>No account, no tracking</b></li></ul>
       </div>
       ${popup("popup-machine.png", 234, 384, 1.42)}
+    </div></div>`
+  ),
+
+  // 4 for addons.mozilla.org: Firefox's popup, where the helper reads the RAM too
+  "firefox-4-machine": slide(
+    `Counts your <b>real free memory</b>`,
+    `<div class="fill"><div class="cols">
+      <div>${popup("popup-firefox.png", 0, 232, 1.42)}
+        <ul><li>Calculators assume an <b>empty card</b></li><li>Slide to set <b>how much a model may use</b></li><li>Live free RAM and VRAM come from an <b>optional local helper</b></li><li><b>No account, no tracking</b></li></ul>
+      </div>
+      ${popup("popup-firefox.png", 234, 384, 1.42)}
     </div></div>`
   ),
 

@@ -44,6 +44,8 @@ for (const abs of walk(dist)) {
   let data = readFileSync(abs);
   if (name === "manifest.json") data = Buffer.from(JSON.stringify(manifest, null, 2) + "\n");
   else if (name.endsWith(".js")) data = Buffer.from(data.toString("utf8").replace(/\n?\/\/# sourceMappingURL=.*\s*$/, "\n"));
+  // A Windows checkout has CRLF in the copied files: the package is the same wherever it is built.
+  if (/\.(js|css|html)$/.test(name)) data = Buffer.from(data.toString("utf8").replace(/\r\n/g, "\n"));
   files.set(name, data);
 }
 

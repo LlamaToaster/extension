@@ -7,6 +7,7 @@
     "build:firefox": "node build.mjs --firefox",
     "package": "node package-store.mjs",
     "package:firefox": "node package-store.mjs --firefox",
+    "package:source": "node package-source.mjs",
     "watch": "node build.mjs --watch",
     "typecheck": "tsc -p tsconfig.json",
     "sync-shared": "node scripts/sync-shared.mjs",
