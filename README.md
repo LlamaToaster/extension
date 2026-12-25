@@ -140,6 +140,7 @@ npm test             # vitest
 npm run package      # Web Store zip -> store/build/llamatoaster-<version>.zip
 npm run build:firefox    # -> dist-firefox/
 npm run package:firefox  # addons.mozilla.org zip -> store/build/llamatoaster-firefox-<version>.zip
+npm run package:source   # its source, for the reviewers -> store/build/llamatoaster-<version>-source.zip
 npm run sync-shared -- ../LlamaToaster   # refresh shared/ from a local app checkout
 npm run build:web    # the Space's page -> dist-web/ (serve:web to try it locally)
 ```
@@ -148,6 +149,21 @@ npm run build:web    # the Space's page -> dist-web/ (serve:web to try it locall
 - **Build** (CI) runs typecheck, tests, `npm run package` and `npm run package:firefox` on every push and pull request.
 - `manifest.json` is Chrome's; `build.mjs --firefox` makes Firefox's from it. Differences at run time go through `src/platform.ts`.
 - `npm run package` builds the store package: no `key`, no source maps, forward-slash paths, and a check that every file the manifest and pages refer to is in the zip.
+
+### Rebuilding the Firefox package (for add-on reviewers)
+
+The code is TypeScript, bundled with esbuild and not minified. Any OS with Node.js 22 or newer ([nodejs.org](https://nodejs.org)) and its npm will do; nothing else has to be installed.
+
+```bash
+npm ci
+npm run package:firefox
+```
+
+The add-on's files are then in `store/build/llamatoaster-firefox-<version>.zip`, the same as in the uploaded package. `package-lock.json` pins every version, and no dependency's code ends up in the add-on except the fonts (`@fontsource/*`, SIL Open Font License).
+
+## Firefox Add-ons
+
+[`store/AMO.md`](store/AMO.md): the text, images and answers for addons.mozilla.org.
 
 ## Chrome Web Store
 
