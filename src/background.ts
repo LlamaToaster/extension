@@ -8,7 +8,8 @@ import { primaryGpu, readHelper, type HelperReading } from "./helper";
 import { HeaderError, readModelFacts, shownError, type ModelFacts } from "./hfHeader";
 import { rateLimitError } from "./rateLimit";
 import { readRam, type RamReading } from "./hardware";
-import { getSettings } from "./settings";
+import { sidebarAction } from "./platform";
+import { getSettings, setSettings } from "./settings";
 
 // The toolbar button opens the popup, or the side panel once the user has
 // docked it there (the popup's "Side panel" button; "Use popup" undoes it).
@@ -16,11 +17,13 @@ async function applyDock() {
   try {
     const { sidePanel } = await getSettings();
     await chrome.action.setPopup({ popup: sidePanel ? "" : "popup.html" });
-    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: sidePanel });
+    // Firefox has no such setting: with no popup set, the click arrives at onClicked below.
+    if (!sidebarAction()) await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: sidePanel });
   } catch (err) {
     console.warn("LlamaToaster: could not set the toolbar button", err);
   }
 }
+if (sidebarAction()) chrome.action.onClicked.addListener(() => void sidebarAction()?.toggle());
 let lastDock: boolean | undefined;
 chrome.storage.onChanged.addListener((changes) => {
   const next = (changes.settings?.newValue as { sidePanel?: boolean } | undefined)?.sidePanel;
@@ -98,7 +101,12 @@ async function helperReading(): Promise<HelperReading | null> {
 
 // The popup reads the helper through here, so the whole extension runs one host process
 // (each context that calls readHelper opens its own port, and with it its own host).
-chrome.runtime.onMessage.addListener((req: { type?: string; ram?: boolean; apps?: boolean }, _sender, reply) => {
+chrome.runtime.onMessage.addListener((req: { type?: string; ram?: boolean; apps?: boolean; on?: boolean }, _sender, reply) => {
+  // From Firefox's popup or sidebar, which is gone right after asking.
+  if (req?.type === "dock") {
+    void setSettings({ sidePanel: !!req.on });
+    return;
+  }
   if (req?.type !== "helperRead") return;
   void readHelper({ ram: !!req.ram, apps: !!req.apps }).then((r) => {
     if (r.ok) helperCache = { at: Date.now(), reading: r.reading };
