@@ -19,6 +19,10 @@ class FakePort {
   reply(resp: unknown) {
     for (const fn of this.messageListeners) fn(resp);
   }
+  /** The host went away; Firefox leaves runtime.lastError empty. */
+  dropSilently() {
+    for (const fn of this.disconnectListeners) fn(this);
+  }
   /** The host went away; Chrome says why through runtime.lastError. */
   drop(reason: string) {
     fakeChrome.lastError = { message: reason };
@@ -45,6 +49,7 @@ const reply = (overrides: Record<string, unknown> = {}) => ({
   ram: null,
   llamaRamMib: 0,
   topRam: null,
+  memory: { totalMib: 32000, availableMib: 20000 },
   ...overrides,
 });
 
@@ -106,6 +111,13 @@ describe("readHelper: one long-lived port", () => {
     expect(await pending).toEqual({ ok: false, missing: true, error: "Specified native messaging host not found." });
   });
 
+  it("reads Firefox's reason from the port, and knows it as a missing host", async () => {
+    const pending = helper.readHelper();
+    Object.assign(ports()[0], { error: { message: "No such native application com.llamatoaster.vram" } });
+    ports()[0].dropSilently();
+    expect(await pending).toEqual({ ok: false, missing: true, error: "No such native application com.llamatoaster.vram" });
+  });
+
   it("fails a request whose host stays silent, drops the port, and reconnects for the next one", async () => {
     const stuck = helper.readHelper({ apps: true });
     vi.advanceTimersByTime(helper.REPLY_TIMEOUT_MS);
@@ -146,7 +158,7 @@ describe("readHelper: one long-lived port", () => {
 
 describe("keepAppsFrom", () => {
   const gpu = (apps?: HelperGpu["apps"]): HelperGpu => ({ name: "GPU", vendor: "AMD", vendorId: 1, deviceId: 2, integrated: false, dedicatedTotalMib: 8192, sharedTotalMib: null, dedicatedUsedMib: 100, sharedUsedMib: null, apps });
-  const reading = (over: Partial<HelperReading>): HelperReading => ({ os: "windows", gpus: [gpu()], ram: null, llamaRamMib: 0, topRam: null, kvRows: null, readAt: 0, ...over });
+  const reading = (over: Partial<HelperReading>): HelperReading => ({ os: "windows", gpus: [gpu()], ram: null, memory: null, llamaRamMib: 0, topRam: null, kvRows: null, readAt: 0, ...over });
 
   it("keeps the last apps lists when this poll did not ask for them", () => {
     const prev = reading({ topRam: [{ name: "Chrome", mib: 400 }], gpus: [gpu([{ name: "Blender", mib: 900 }])] });
@@ -176,6 +188,20 @@ function ports(): FakePort[] {
 function osOf(r: HelperResult): string | null {
   return r.ok ? r.reading.os : null;
 }
+
+describe("toResult: the machine's RAM", () => {
+  const memoryOf = (memory: unknown) => {
+    const r = helper.toResult({ ok: true, gpus: [], memory });
+    return r.ok ? r.reading.memory : undefined;
+  };
+  it("passes both figures on, never more available than there is", () => {
+    expect(memoryOf({ totalMib: 32000, availableMib: 20000 })).toEqual({ totalMib: 32000, availableMib: 20000 });
+    expect(memoryOf({ totalMib: 32000, availableMib: 40000 })).toEqual({ totalMib: 32000, availableMib: 32000 });
+  });
+  it("is null from an older helper", () => {
+    for (const m of [undefined, null, {}, { totalMib: 0, availableMib: 0 }]) expect(memoryOf(m)).toBeNull();
+  });
+});
 
 describe("toResult: the worker's K/V row-list answer", () => {
   const gpu = { name: "NVIDIA GeForce RTX 3080", vendor: "NVIDIA", vendorId: 0x10de, deviceId: 0, integrated: false, dedicatedTotalMib: 10240, sharedTotalMib: null, dedicatedUsedMib: 0, sharedUsedMib: null };
