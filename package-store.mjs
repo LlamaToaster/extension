@@ -18,7 +18,7 @@
 // extension keeps its dev dependencies at "type definitions only".
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync } from "node:zlib";
@@ -124,8 +124,6 @@ end.writeUInt32LE(centralSize, 12);
 end.writeUInt32LE(offset, 16);
 
 mkdirSync(buildDir, { recursive: true });
-// Only this browser's older packages go: the other's stays.
-for (const f of readdirSync(buildDir)) if (/^llamatoaster-(firefox-)?\d[\d.]*\.zip$/.test(f) && f.startsWith("llamatoaster-firefox-") === firefox) rmSync(join(buildDir, f));
 const zipPath = join(buildDir, `llamatoaster-${firefox ? "firefox-" : ""}${manifest.version}.zip`);
 writeFileSync(zipPath, Buffer.concat([...locals, ...centrals, end]));
 
