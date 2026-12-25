@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onlyLookupTables, readModelFacts } from "./hfHeader";
+import { notModelKind, onlyLookupTables, type HeaderFacts } from "./headerKind";
+import { readModelFacts } from "./hfHeader";
 
 const t = (name: string, ...dims: number[]) => ({ name, dims });
 
@@ -56,6 +57,37 @@ describe("readModelFacts", () => {
       const body = gguf(url.includes("00001-of") ? [] : [t("blk.1.engram_embd.weight", 256, 384006168)]);
       return new Response(body, { status: 206, headers: { "content-range": `bytes 0-${body.length - 1}/${body.length}` } });
     });
-    await expect(readModelFacts("a/b", "m-engram-MXFP8-00001-of-00002.gguf")).rejects.toMatchObject({ reason: "table" });
+    await expect(readModelFacts("a/b", "m-engram-MXFP8-00001-of-00002.gguf")).rejects.toMatchObject({ reason: "not_model", kind: "table" });
+  });
+});
+
+describe("notModelKind", () => {
+  const h = (o: Partial<HeaderFacts>): HeaderFacts => ({ architecture: "qwen4exp", type: "model", blocks: 3, mtpBlocks: 1, tensors: [t("token_embd.weight", 8, 8), t("blk.0.attn_q.weight", 8, 8), t("blk.1.attn_q.weight", 8, 8), t("blk.2.nextn.eh_proj.weight", 8, 8)], ...o });
+
+  it("leaves models alone, with or without their MTP head, whatever the name says", () => {
+    expect(notModelKind(h({}), "m-MTP-Q4_K_M.gguf")).toBeNull();
+    expect(notModelKind(h({ tensors: h({}).tensors.slice(0, 3) }), "m-IQ2_XXS-imatrix.gguf")).toBeNull();
+    expect(notModelKind(h({ blocks: null, mtpBlocks: null }))).toBeNull();
+  });
+
+  it("goes by architecture and type", () => {
+    expect(notModelKind(h({ architecture: "dflash" }), "drafter.gguf")).toBe("dflash");
+    expect(notModelKind(h({ architecture: "dflash" }), "dspark-m-Q8_0.gguf")).toBe("dspark");
+    expect(notModelKind(h({ architecture: "deepseek41-dspark" }))).toBe("dspark");
+    expect(notModelKind(h({ architecture: "eagle3" }))).toBe("eagle3");
+    expect(notModelKind(h({ architecture: "gemma4-assistant" }))).toBe("mtp");
+    expect(notModelKind(h({ type: "drafter" }))).toBe("draft");
+    expect(notModelKind(h({ type: "adapter" }))).toBe("adapter");
+    expect(notModelKind(h({ architecture: "clip", type: "mmproj" }), "projector-00000.gguf")).toBe("mmproj");
+    expect(notModelKind(h({ architecture: null, type: "imatrix" }))).toBe("imatrix");
+    expect(notModelKind(h({ architecture: "controlvector" }))).toBe("cvector");
+  });
+
+  it("tells a lone MTP head and a part of a model by the blocks in the file", () => {
+    const [embd, b0, , mtp] = h({}).tensors;
+    expect(notModelKind(h({ tensors: [embd, mtp] }))).toBe("mtp");
+    expect(notModelKind(h({ blocks: null, mtpBlocks: null, tensors: [mtp] }))).toBe("mtp");
+    expect(notModelKind(h({ tensors: [b0] }))).toBe("part");
+    expect(notModelKind(h({ tensors: [embd] }))).toBe("part");
   });
 });

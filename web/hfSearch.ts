@@ -154,7 +154,9 @@ export function groupHfFilesByTier(files: HfFileEntry[]): HfQuantTier[] {
   const tiers = new Map<number, HfQuantChip[]>();
   for (const chip of chips.values()) {
     const tag = tables.has(chip.file) ? TABLE_TAG : tags.get(chip.file);
-    if (tag) Object.assign(chip, { kind: "aux", aux: tag });
+    // As big as the models beside it ("…-MTP-Q4_K_M"): badged, and checked like one.
+    const checked = tag != null && "role" in tag && tag.role !== "standalone";
+    if (tag) Object.assign(chip, { kind: checked ? "quant" : "aux", aux: tag });
     const rank = rankOf(chip);
     tiers.set(rank, [...(tiers.get(rank) ?? []), chip]);
   }

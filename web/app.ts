@@ -7,7 +7,8 @@
 // way the extension can (chrome.system.*), so RAM and VRAM are typed in; the
 // GPU name is detected from WebGL and looked up in the same table.
 
-import { modelParts, TABLE_TAG } from "../src/fileMap";
+import { modelParts, NOT_MODEL_TAGS } from "../src/fileMap";
+import type { NotModelKind } from "../src/headerKind";
 import { HeaderError, readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
 import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
@@ -128,8 +129,8 @@ function machine(s: Settings = settings()): MemoryPicture {
 interface ChipFit {
   facts?: ModelFacts;
   error?: string;
-  /** The header holds only lookup tables: an n-gram table, not a model. */
-  table?: boolean;
+  /** Not a model by itself, says the header (headerKind.ts). */
+  kind?: NotModelKind;
 }
 
 let pages: HfSearchPage[] = [];
@@ -309,7 +310,7 @@ async function readRepoHeaders(repo: string) {
       try {
         chipFits.set(key, { facts: await readModelFacts(repo, chip.file, { parts: modelParts(chip.file, listing) }) });
       } catch (err) {
-        chipFits.set(key, err instanceof HeaderError && err.reason === "table" ? { table: true } : { error: shownError(err) });
+        chipFits.set(key, err instanceof HeaderError && err.kind ? { kind: err.kind } : { error: shownError(err) });
       }
       if (expandedRepo === repo) renderRepos();
     }
@@ -399,7 +400,8 @@ function renderRepoBody(repo: string): HTMLElement {
   }
   const tiers = groupHfFilesByTier(files);
   for (const chip of tiers.flatMap((t) => t.chips)) {
-    if (chipFits.get(fitKey(repo, chip.file))?.table) Object.assign(chip, { kind: "aux", aux: TABLE_TAG });
+    const kind = chipFits.get(fitKey(repo, chip.file))?.kind;
+    if (kind) Object.assign(chip, { kind: "aux", aux: NOT_MODEL_TAGS[kind] });
   }
   const quants = tiers.flatMap((t) => t.chips).filter((c) => c.kind === "quant");
   const read = quants.filter((c) => chipFits.has(fitKey(repo, c.file))).length;
