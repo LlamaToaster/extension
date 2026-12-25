@@ -1,8 +1,10 @@
 // Builds the LlamaToaster Chrome extension into dist/ (load that
 // folder with chrome://extensions -> "Load unpacked").
 //
-//   npm run build   one build
-//   npm run watch   rebuild on change
+//   npm run build           one build
+//   npm run watch           rebuild on change
+//   npm run build:firefox   the Firefox build, into dist-firefox/ (load its manifest.json
+//                           with about:debugging -> This Firefox -> "Load Temporary Add-on")
 //
 // The fit logic is the app's own: shared/ holds copies of the LlamaToaster app's
 // shared/*.ts (scripts/sync-shared.mjs), so the extension and the web UI give
@@ -14,14 +16,36 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, "dist");
+const firefox = process.argv.includes("--firefox");
+const out = join(here, firefox ? "dist-firefox" : "dist");
 const watch = process.argv.includes("--watch");
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "icons"), { recursive: true });
 mkdirSync(join(out, "fonts"), { recursive: true });
 
-for (const f of ["manifest.json", "popup.html", "popup.css", "content.css"]) cpSync(join(here, f), join(out, f));
+// One manifest.json is kept, Chrome's; Firefox's is made from it. The code is the same (src/platform.ts).
+function firefoxManifest(m) {
+  const { key, side_panel, ...rest } = m;
+  return {
+    ...rest,
+    // Firefox runs the background as an event page: it has no extension service workers.
+    background: { scripts: [m.background.service_worker], type: "module" },
+    sidebar_action: { default_panel: side_panel.default_path, default_title: m.name, default_icon: m.action.default_icon, open_at_install: false },
+    permissions: m.permissions.filter((p) => !["system.memory", "system.cpu", "sidePanel"].includes(p)),
+    browser_specific_settings: {
+      gecko: {
+        // The local helper lets in this ID (helper/register.*). Never change it once the add-on is published.
+        id: "extension@llamatoaster.com",
+        strict_min_version: "140.0",
+        data_collection_permissions: { required: ["none"] },
+      },
+    },
+  };
+}
+const manifest = JSON.parse(readFileSync(join(here, "manifest.json"), "utf8"));
+writeFileSync(join(out, "manifest.json"), JSON.stringify(firefox ? firefoxManifest(manifest) : manifest, null, 2) + "\n");
+for (const f of ["popup.html", "popup.css", "content.css"]) cpSync(join(here, f), join(out, f));
 // The side panel is the popup page, marked so it fills the panel's width.
 writeFileSync(join(out, "panel.html"), readFileSync(join(here, "popup.html"), "utf8").replace("<body>", '<body class="panel">'));
 for (const s of [16, 32, 48, 128]) cpSync(join(here, "icons", `icon-${s}.png`), join(out, "icons", `icon-${s}.png`));
@@ -70,7 +94,7 @@ const options = {
   outdir: out,
   bundle: true,
   format: "esm",
-  target: "chrome120",
+  target: firefox ? "firefox140" : "chrome120",
   sourcemap: "linked",
   logLevel: "info",
   plugins: [virtualPlugin],

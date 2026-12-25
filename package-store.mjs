@@ -1,7 +1,8 @@
 // Packs the extension for upload to the Chrome Web Store (also accepted by
 // Microsoft Edge Add-ons).
 //
-//   npm run package     ->  store/build/llamatoaster-<version>.zip
+//   npm run package           ->  store/build/llamatoaster-<version>.zip
+//   npm run package:firefox   ->  store/build/llamatoaster-firefox-<version>.zip (addons.mozilla.org)
 //
 // What differs from a plain `dist/` zip, and why:
 //   - manifest.json loses "key": the store assigns the ID itself (the dev key
@@ -23,11 +24,12 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateRawSync } from "node:zlib";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dist = join(here, "dist");
+const firefox = process.argv.includes("--firefox");
+const dist = join(here, firefox ? "dist-firefox" : "dist");
 const buildDir = join(here, "store", "build");
 
 // 1. Fresh build.
-execFileSync(process.execPath, [join(here, "build.mjs")], { stdio: "inherit", cwd: here });
+execFileSync(process.execPath, [join(here, "build.mjs"), ...(firefox ? ["--firefox"] : [])], { stdio: "inherit", cwd: here });
 
 // 2. Collect files, transforming as we go.
 function walk(dir) {
@@ -53,6 +55,8 @@ Object.values(manifest.action?.default_icon ?? {}).forEach(add);
 add(manifest.action?.default_popup);
 add(manifest.side_panel?.default_path);
 add(manifest.background?.service_worker);
+(manifest.background?.scripts ?? []).forEach(add);
+add(manifest.sidebar_action?.default_panel);
 for (const cs of manifest.content_scripts ?? []) [...(cs.js ?? []), ...(cs.css ?? [])].forEach(add);
 for (const page of ["popup.html", "panel.html"]) {
   const html = files.get(page)?.toString("utf8") ?? "";
@@ -117,9 +121,10 @@ end.writeUInt16LE(order.length, 10);
 end.writeUInt32LE(centralSize, 12);
 end.writeUInt32LE(offset, 16);
 
-rmSync(buildDir, { recursive: true, force: true });
 mkdirSync(buildDir, { recursive: true });
-const zipPath = join(buildDir, `llamatoaster-${manifest.version}.zip`);
+// Only this browser's older packages go: the other's stays.
+for (const f of readdirSync(buildDir)) if (/^llamatoaster-(firefox-)?\d[\d.]*\.zip$/.test(f) && f.startsWith("llamatoaster-firefox-") === firefox) rmSync(join(buildDir, f));
+const zipPath = join(buildDir, `llamatoaster-${firefox ? "firefox-" : ""}${manifest.version}.zip`);
 writeFileSync(zipPath, Buffer.concat([...locals, ...centrals, end]));
 
 const total = [...files.values()].reduce((n, b) => n + b.length, 0);
