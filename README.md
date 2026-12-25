@@ -173,6 +173,11 @@ Everything for the submission is in [`store/`](store):
 - [PRIVACY_POLICY.md](store/PRIVACY_POLICY.md): the privacy policy.
 - `media/`: icon, screenshots and promo tiles. The screenshots are real captures (`media/source/`) laid out by `node store/make-media.mjs` (needs `npm run build` for the fonts and a local Chrome). `media/archive-0.3.2/` keeps the previous set.
 
+## Support the project
+
+The extension is free. If it helped you, you can
+[chip in by card, PayPal or crypto](https://github.com/LlamaToaster/LlamaToaster/blob/main/DONATE.md).
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
