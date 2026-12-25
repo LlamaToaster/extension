@@ -580,17 +580,17 @@ button.ghost:hover { background: var(--ghost-hover); }
 .helper-code { margin: 0; padding: 6px 8px; font-size: 11px; line-height: 1.4; color: var(--fg); overflow-x: auto; white-space: pre-wrap; word-break: break-all; -webkit-user-select: all; user-select: all; }
 
 /* The VRAM size field: no frame, no spin arrows. A faint hint shows while it is empty; a thin line marks it on focus. */
-#vramTotal { background: transparent; border: 0; border-radius: 0; padding: 2px 0; width: 3.2ch; min-width: 36px; appearance: textfield; -moz-appearance: textfield; font-weight: 600; }
-#vramTotal::-webkit-inner-spin-button, #vramTotal::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#vramTotal::placeholder { color: var(--muted); font-weight: 400; opacity: 0.55; }
-#vramTotal { box-shadow: 0 1px 0 var(--border-strong); }
-#vramTotal:focus { outline: 0; box-shadow: 0 2px 0 var(--focus); }
+:is(#vramTotal, #ramTotal) { background: transparent; border: 0; border-radius: 0; padding: 2px 0; width: 3.2ch; min-width: 36px; appearance: textfield; -moz-appearance: textfield; font-weight: 600; }
+:is(#vramTotal, #ramTotal)::-webkit-inner-spin-button, :is(#vramTotal, #ramTotal)::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+:is(#vramTotal, #ramTotal)::placeholder { color: var(--muted); font-weight: 400; opacity: 0.55; }
+:is(#vramTotal, #ramTotal) { box-shadow: 0 1px 0 var(--border-strong); }
+:is(#vramTotal, #ramTotal):focus { outline: 0; box-shadow: 0 2px 0 var(--focus); }
 .pill[hidden] { display: none; }
 /* Room before "GB". */
-#vramTotal { margin-right: 6px; caret-color: var(--fg-2); }
-#vramTotal::placeholder { opacity: 0.3; }
+:is(#vramTotal, #ramTotal) { margin-right: 6px; caret-color: var(--fg-2); }
+:is(#vramTotal, #ramTotal)::placeholder { opacity: 0.3; }
 /* The ordinary thin caret, in a muted text colour. */
-#vramTotal { padding: 2px; width: calc(3ch + 8px); min-width: 0; }
+:is(#vramTotal, #ramTotal) { padding: 2px; width: calc(3ch + 8px); min-width: 0; }
 /* Where the size came from ("typed by you", ...): left of the value, no frame, half-transparent. */
 #vramSrc { border: 0; padding: 0; margin-right: 6px; color: var(--muted); }
 #vramSrc.ok, #vramSrc.warn { color: var(--muted); }

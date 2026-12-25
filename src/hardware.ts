@@ -1,10 +1,12 @@
 import type { HelperGpu } from "./helper";
+import { isFirefox } from "./platform";
 import { isFastUnified } from "../shared/fitGrade";
 import { estimateMetalWorkingSetMib, macosMajor } from "../shared/metalBudget";
 import { pooledAttentionFor, type PooledAttention } from "../shared/pooledAttention";
 // What a browser can learn about the machine's memory.
 //
-// RAM: chrome.system.memory gives the real total and available figures.
+// RAM: chrome.system.memory gives the real total and available figures. Firefox
+// has no such API: there they come from the local helper, else the size the user typed.
 // GPU: WebGL's unmasked renderer string names the card; WebGPU says the
 // vendor and whether a real adapter exists. With Chrome's "WebGPU Developer
 // Features" flag on, WebGPU's adapter info also gives the card's own memory
@@ -63,12 +65,32 @@ export function cleanRendererName(raw: string): string {
     .trim();
 }
 
+/**
+ * Firefox replaces the card with a stand-in of its class: every GeForce since 2014 reads
+ * "ANGLE (NVIDIA, NVIDIA GeForce GTX 980 Direct3D11 vs_5_0 ps_5_0), or similar". The stand-in's
+ * name would mislead, so only what it does tell is kept: the maker, and whether the GPU shares
+ * system RAM. Null for a renderer string that names the real card. None of the names is
+ * emptied by gpuKey(), the key remembered VRAM sizes are kept by.
+ */
+export function hiddenModel(raw: string): { name: string; unified: boolean } | null {
+  const m = /^(.*), or similar$/i.exec(raw.trim());
+  if (!m) return null;
+  const standIn = cleanRendererName(m[1]);
+  if (/SwiftShader|llvmpipe|Software|Basic Render/i.test(standIn)) return null;
+  if (/apple/i.test(standIn)) return { name: "Apple silicon", unified: true };
+  // "Radeon HD 3200 Graphics" stands for Radeon graphics without a model number: the integrated ones.
+  const unified = /Radeon HD 3200/i.test(standIn) || looksUnified(standIn, null);
+  const maker = /nvidia|geforce|quadro/i.test(standIn) ? "NVIDIA" : /radeon|amd/i.test(standIn) ? "AMD" : /intel/i.test(standIn) ? "Intel" : /adreno/i.test(standIn) ? "Qualcomm" : null;
+  return { name: `${maker ? `${maker} ` : ""}${unified ? "integrated graphics" : "graphics card"}`, unified };
+}
+
 function webglRenderer(): string | null {
   try {
     const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
     const gl = (canvas as HTMLCanvasElement).getContext("webgl") as WebGLRenderingContext | null;
     if (!gl) return null;
-    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    // Firefox gives the same string either way, and logs a deprecation warning on the page for the extension.
+    const ext = isFirefox() ? null : gl.getExtension("WEBGL_debug_renderer_info");
     const raw = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     return typeof raw === "string" && raw ? raw : null;
@@ -130,12 +152,14 @@ export async function detectGpu(): Promise<GpuInfo> {
       vramMib = vramFromHeaps(info?.memoryHeaps);
       integrated = integratedFromType(info?.type);
       const maxBuffer = adapter.limits?.maxBufferSize;
-      if (typeof maxBuffer === "number" && maxBuffer > 0) maxBufferMib = Math.floor(maxBuffer / 1048576);
+      // Firefox rounds its limits down to a few common steps, so there it says nothing about the driver.
+      if (typeof maxBuffer === "number" && maxBuffer > 0 && !isFirefox()) maxBufferMib = Math.floor(maxBuffer / 1048576);
     }
   } catch {
     // No WebGPU: fall back on WebGL alone.
   }
-  const name = renderer ? cleanRendererName(renderer) : description;
+  const hidden = renderer ? hiddenModel(renderer) : null;
+  const name = hidden?.name ?? (renderer ? cleanRendererName(renderer.replace(/, or similar$/i, "")) : description);
   // A software renderer means Chrome has lost its GPU (it draws on Microsoft's
   // Basic Render Driver or SwiftShader). That is not "no GPU" for the machine.
   const softwareRenderer = !!name && /SwiftShader|llvmpipe|Software|Basic Render/i.test(name);
@@ -146,25 +170,33 @@ export async function detectGpu(): Promise<GpuInfo> {
     vendor,
     architecture,
     // The adapter's own type decides when the browser gives it; the name guesses otherwise.
-    unified: integrated ?? looksUnified(name, vendor),
+    unified: integrated ?? hidden?.unified ?? looksUnified(name, vendor),
     noGpu,
     softwareRenderer,
     vramMib,
     maxBufferMib,
+    ...(hidden ? { modelHidden: true } : {}),
     detectedAt: Date.now(),
   };
 }
 
-export interface RamReading {
+export interface RamSize {
   totalMib: number;
   availableMib: number;
+}
+
+/** The background's answer to a page. The sizes are null where neither the browser nor the helper gives them. */
+export interface RamReading {
+  totalMib: number | null;
+  availableMib: number | null;
   /** The native helper's GPU reading, when the helper is installed. */
   helper?: HelperGpu | null;
   /** Resident RAM of the llama.cpp processes, from the helper. */
   llamaRamMib?: number;
 }
 
-export async function readRam(): Promise<RamReading | null> {
+/** The browser's own RAM figures; null in Firefox. */
+export async function readRam(): Promise<RamSize | null> {
   try {
     const m = await chrome.system.memory.getInfo();
     return { totalMib: m.capacity / 1048576, availableMib: m.availableCapacity / 1048576 };
@@ -174,7 +206,8 @@ export async function readRam(): Promise<RamReading | null> {
 }
 
 export interface CpuReading {
-  model: string;
+  /** Null in Firefox, which gives the thread count alone. */
+  model: string | null;
   threads: number;
 }
 
@@ -183,7 +216,8 @@ export async function readCpu(): Promise<CpuReading | null> {
     const c = await chrome.system.cpu.getInfo();
     return { model: c.modelName.trim(), threads: c.numOfProcessors };
   } catch {
-    return null;
+    const threads = navigator.hardwareConcurrency;
+    return threads > 0 ? { model: null, threads } : null;
   }
 }
 
@@ -226,7 +260,13 @@ export interface MemoryPicture {
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
 export type SavedVram = { mib: number; source: VramSource; pinned?: boolean } | null;
 
-export function memoryPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {
+/** The RAM the fit counts with: a reading, else the size the user typed, all of it taken as free. */
+function ramSizes(ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings): { total: number | null; avail: number | null } {
+  if (ram?.totalMib != null) return { total: ram.totalMib, avail: ram.availableMib };
+  return { total: s.ramMib, avail: s.ramMib };
+}
+
+export function memoryPicture(gpu: GpuInfo | null, ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {
   const found = realPicture(gpu, ram, s, helper, saved);
   const apple = helper?.vendor === "Apple" || /apple/i.test(`${gpu?.vendor ?? ""} ${gpu?.name ?? ""}`);
   const real = apple && found.kind !== "cpu" ? { ...found, faKvF16: true } : found;
@@ -250,9 +290,8 @@ export function whatIfPicture(real: MemoryPicture, s: Settings): MemoryPicture {
   return { ...out, kind: dev > 0 ? "vram" : "cpu", deviceTotalMib: dev, deviceFreeMib: dev };
 }
 
-function realPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, helper: HelperGpu | null, saved: SavedVram): MemoryPicture {
-  const ramTotal = ram?.totalMib ?? null;
-  const ramAvail = ram?.availableMib ?? null;
+function realPicture(gpu: GpuInfo | null, ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings, helper: HelperGpu | null, saved: SavedVram): MemoryPicture {
+  const { total: ramTotal, avail: ramAvail } = ramSizes(ram, s);
   // Manual: the typed size beats the helper's measured dedicated VRAM (shared memory has no size to type).
   const pinned = !!saved?.pinned && !!helper && !helper.integrated && helper.vendor !== "Apple" && !!gpu && !gpu.noGpu;
   if (helper && !pinned && !s.cpuOnly && s.unifiedOverride == null) {
@@ -292,9 +331,8 @@ export function withTensorLimit(mem: MemoryPicture, gpu: GpuInfo | null): Memory
   return { ...mem, noScaledOnGpu: true, ...(limit ? { maxTensorMib: limit } : {}) };
 }
 
-function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settings, saved: SavedVram): MemoryPicture {
-  const ramTotal = ram?.totalMib ?? null;
-  const ramAvail = ram?.availableMib ?? null;
+function estimatedPicture(gpu: GpuInfo | null, ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings, saved: SavedVram): MemoryPicture {
+  const { total: ramTotal, avail: ramAvail } = ramSizes(ram, s);
   const noGpu = s.cpuOnly || !gpu || gpu.noGpu;
   if (noGpu) return { kind: "cpu", deviceTotalMib: 0, deviceFreeMib: 0, ramTotalMib: ramTotal, ramAvailableMib: ramAvail, vramUnknown: false, measured: false };
   const unified = s.unifiedOverride ?? gpu.unified;
@@ -311,7 +349,7 @@ function estimatedPicture(gpu: GpuInfo | null, ram: RamReading | null, s: Settin
       deviceFreeMib: free,
       ramTotalMib: ramTotal,
       ramAvailableMib: ramAvail,
-      vramUnknown: false,
+      vramUnknown: ramTotal == null,
       measured: false,
       fastUnified: apple || isFastUnified([gpu.name, gpu.vendor]),
     };

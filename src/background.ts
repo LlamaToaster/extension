@@ -7,6 +7,7 @@ import { primaryGpu, readHelper, type HelperReading } from "./helper";
 
 import { HeaderError, readModelFacts, shownError, type ModelFacts } from "./hfHeader";
 import { rateLimitError } from "./rateLimit";
+import { readRam, type RamReading } from "./hardware";
 import { getSettings } from "./settings";
 
 // The toolbar button opens the popup, or the side panel once the user has
@@ -124,8 +125,9 @@ chrome.runtime.onConnect.addListener((port) => {
         const all = await chrome.storage.local.get(null);
         send({ id: req.id, ok: true, result: Object.keys(all).some((k) => k.startsWith(`facts:${req.repo}/`)) });
       } else if (req.type === "ram") {
-        const [m, h] = await Promise.all([chrome.system.memory.getInfo(), helperReading()]);
-        send({ id: req.id, ok: true, result: { totalMib: m.capacity / 1048576, availableMib: m.availableCapacity / 1048576, helper: primaryGpu(h), llamaRamMib: h?.llamaRamMib ?? 0 } });
+        const [m, h] = await Promise.all([readRam(), helperReading()]);
+        const size = m ?? h?.memory ?? null;
+        send({ id: req.id, ok: true, result: { totalMib: size?.totalMib ?? null, availableMib: size?.availableMib ?? null, helper: primaryGpu(h), llamaRamMib: h?.llamaRamMib ?? 0 } satisfies RamReading });
       } else if (req.type === "facts") {
         const key = factsKey(req.repo, req.file, req.sha);
         const hit = req.force ? null : await cachedFacts(key);
