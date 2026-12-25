@@ -1,7 +1,7 @@
 #!/bin/sh
 # Standalone installer for the LlamaToaster browser extension's local VRAM helper (macOS and Linux).
 # No sudo, no account, no background service, no network calls after install.
-# Chrome/Edge/Brave/Chromium starts this read-only host on demand via native messaging.
+# Chrome/Edge/Brave/Chromium/Firefox starts this read-only host on demand via native messaging.
 #
 # Install or update:
 #   curl -fsSL https://llamatoaster.com/helper.sh | sh
@@ -35,7 +35,7 @@ if [ "$UNINSTALL" = 1 ]; then
   else
     NAME=com.llamatoaster.vram
     if [ "$(uname)" = "Darwin" ]; then
-      for b in "Google/Chrome" "Chromium" "BraveSoftware/Brave-Browser" "Microsoft Edge"; do
+      for b in "Google/Chrome" "Chromium" "BraveSoftware/Brave-Browser" "Microsoft Edge" "Mozilla"; do
         M="$HOME/Library/Application Support/$b/NativeMessagingHosts/$NAME.json"
         if [ -f "$M" ] && grep -Fq "\"$INSTALL_DIR/vram-host.sh\"" "$M"; then rm -f "$M"; fi
       done
@@ -44,6 +44,8 @@ if [ "$UNINSTALL" = 1 ]; then
         M="$HOME/.config/$b/NativeMessagingHosts/$NAME.json"
         if [ -f "$M" ] && grep -Fq "\"$INSTALL_DIR/vram-host.sh\"" "$M"; then rm -f "$M"; fi
       done
+      M="$HOME/.mozilla/native-messaging-hosts/$NAME.json"
+      if [ -f "$M" ] && grep -Fq "\"$INSTALL_DIR/vram-host.sh\"" "$M"; then rm -f "$M"; fi
     fi
   fi
   rm -rf "$INSTALL_DIR"
@@ -66,7 +68,7 @@ sh "$INSTALL_DIR/register.sh"
 
 echo ""
 echo "LlamaToaster local helper installed in $INSTALL_DIR"
-echo "Registered for Chrome, Chromium, Brave and Edge (current user only, no background service)."
+echo "Registered for Chrome, Chromium, Brave, Edge and Firefox (current user only, no background service)."
 echo "Reopen the LlamaToaster popup to see live free VRAM."
 echo ""
 echo "To remove later:"

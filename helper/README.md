@@ -1,8 +1,8 @@
 # helper/ — standalone local VRAM helper
 
-Browsers cannot read how much GPU memory is free, which apps hold it, or what Metal's working-set limit is on a Mac. This optional, read-only native-messaging host (`com.llamatoaster.vram`) fills that gap locally.
+Browsers cannot read how much GPU memory is free (Firefox not even the RAM size or the exact GPU), which apps hold it, or what Metal's working-set limit is on a Mac. This optional, read-only native-messaging host (`com.llamatoaster.vram`) fills that gap locally.
 
-- **Offline:** makes zero network requests, needs no account, runs no background service. Chrome starts it on demand over `stdio` and stops it when idle.
+- **Offline:** makes zero network requests, needs no account, runs no background service. The browser (Chrome, Edge, Brave, Chromium or Firefox) starts it on demand over `stdio` and stops it when idle.
 - **Scoped:** only the LlamaToaster browser extension's IDs may call it.
 - **No admin rights:** installs into your user folder and registers under the current user's browser profile.
 
