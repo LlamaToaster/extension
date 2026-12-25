@@ -22,3 +22,4 @@ jobs:
       - run: npm test
       # Also checks the store package: every file the manifest and pages refer to.
       - run: npm run package
+      - run: npm run package:firefox

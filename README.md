@@ -1,10 +1,10 @@
-# LlamaToaster for Chrome
+# LlamaToaster for Chrome and Firefox
 
 A browser extension for [LlamaToaster](https://github.com/LlamaToaster/LlamaToaster) that answers **"will this local model run on my machine?"** on Hugging Face model pages, before you download anything: how many layers fit in VRAM, what goes to RAM, and what context you can afford. It uses the LlamaToaster web app's own fit logic and marks, so the extension and the Models page give the same answer for the same file.
 
 ![The marks on a Hugging Face model page](store/media/screenshot-1-hf-page.png)
 
-Works in Chromium browsers (Chrome, Edge, Brave). It runs only on `https://huggingface.co/*`, has no server and sends nothing anywhere: see the [privacy policy](store/PRIVACY_POLICY.md).
+Works in Chromium browsers (Chrome, Edge, Brave) and in [Firefox](#firefox) 140 or newer on a computer. It runs only on `https://huggingface.co/*`, has no server and sends nothing anywhere: see the [privacy policy](store/PRIVACY_POLICY.md).
 
 No extension, or another browser? The same check runs as a web page on the [LlamaToaster Fit Calculator](https://huggingface.co/spaces/evgen105/LlamaToaster-FitCalculator) Space: search for a model or paste a Hugging Face GGUF repository, and set whatever about your machine the browser can't read. Its source is [`web/`](web).
 
@@ -79,9 +79,20 @@ The KV cache is sized as **f16**, and the context is capped at the model's own m
 - **Unified memory** is detected from the GPU name: Apple, Intel iGPU, Radeon integrated graphics (Strix Halo included), NVIDIA GB10. Override the memory type in the popup.
 - **How much of a Mac's memory the GPU may use.** On Apple silicon, Metal caps the GPU's working set (`recommendedMaxWorkingSetSize`) below the installed RAM, and Apple publishes no formula. The extension estimates it from the RAM size and the macOS version, fitted to community measurements and one M1 Pro: before macOS 26 about 2/3 of RAM under 36 GB and 3/4 from 36 GB up; on macOS 26 and later about 74% up to 24 GB, 78% for 32 to 48 GB and 81% from 64 GB. A browser can't see the macOS version, so it uses the older, smaller shares and the popup says the figure is an estimate (hover **GPU can use** in the legend). With the local helper, the limit is read from Metal itself (or from the `iogpu.wired_limit_mb` setting when it is set), and only the macOS version is used when neither is available. To raise the limit: `sudo sysctl iogpu.wired_limit_mb=N`.
 
+## Firefox
+
+The Firefox build has the same code and the same marks. Firefox tells an extension less about the machine, so the [local helper](#measured-vram-through-the-local-helper) matters more there:
+
+- **RAM**: Firefox gives no figure at all. With the helper it is read as in Chrome; without it, the size comes from your Hugging Face hardware settings (the RAM picked with your processor, or your Mac's memory, when you are signed in), or you type it in the popup; a typed size wins. All of it counts as free.
+- **GPU**: Firefox replaces the card's name with a stand-in of its class (an RTX 3070 reads as "GeForce GTX 980, or similar"). The extension shows only what that does tell, e.g. "NVIDIA graphics card". The helper reads the real name and size; without it, type the VRAM size, or pick the card in your Hugging Face hardware settings (used when it is the only GPU of that maker on the list, or the primary one). Some integrated GPUs can't be told from cards this way: set the memory type in the popup if it is wrong.
+- **CPU**: only the thread count.
+- The page docks in Firefox's **sidebar** instead of the side panel.
+
+Marks stay off until both sizes are known. It is not on addons.mozilla.org yet: build it with `npm run build:firefox`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick `dist-firefox/manifest.json` (Firefox drops it when it closes). If the helper was installed before it knew Firefox, run its install command again.
+
 ## Measured VRAM through the local helper
 
-Chrome reads VRAM internally, and with the "WebGPU Developer Features" flag it gives the card's total (see above) but not what other apps use. The optional standalone helper in [`helper/`](helper) registers a read-only Chrome native-messaging host (`com.llamatoaster.vram`) on your machine: completely offline, no account, no background service, no admin rights. Chrome starts it on demand over `stdio` whenever the extension asks and stops it when idle. (If you also use the LlamaToaster worker, its installer and updater register the same synced helper automatically.)
+Chrome reads VRAM internally, and with the "WebGPU Developer Features" flag it gives the card's total (see above) but not what other apps use. The optional standalone helper in [`helper/`](helper) registers a read-only Chrome native-messaging host (`com.llamatoaster.vram`) on your machine: completely offline, no account, no background service, no admin rights. The browser starts it on demand over `stdio` whenever the extension asks and stops it when idle. (If you also use the LlamaToaster worker, its installer and updater register the same synced helper automatically.)
 
 **Windows (PowerShell):**
 
@@ -127,12 +138,15 @@ npm run watch        # rebuild on change
 npm run typecheck
 npm test             # vitest
 npm run package      # Web Store zip -> store/build/llamatoaster-<version>.zip
+npm run build:firefox    # -> dist-firefox/
+npm run package:firefox  # addons.mozilla.org zip -> store/build/llamatoaster-firefox-<version>.zip
 npm run sync-shared -- ../LlamaToaster   # refresh shared/ from a local app checkout
 npm run build:web    # the Space's page -> dist-web/ (serve:web to try it locally)
 ```
 
 - `shared/` is a copy of the app's, never edited here. The **Sync shared** workflow opens a pull request when the app's `main` differs.
-- **Build** (CI) runs typecheck, tests and `npm run package` on every push and pull request.
+- **Build** (CI) runs typecheck, tests, `npm run package` and `npm run package:firefox` on every push and pull request.
+- `manifest.json` is Chrome's; `build.mjs --firefox` makes Firefox's from it. Differences at run time go through `src/platform.ts`.
 - `npm run package` builds the store package: no `key`, no source maps, forward-slash paths, and a check that every file the manifest and pages refer to is in the zip.
 
 ## Chrome Web Store
