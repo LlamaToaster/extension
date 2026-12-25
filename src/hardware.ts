@@ -260,10 +260,16 @@ export interface MemoryPicture {
 /** The size remembered for this card (savedVram in vramMemory.ts), used when nothing reads it now. */
 export type SavedVram = { mib: number; source: VramSource; pinned?: boolean } | null;
 
-/** The RAM the fit counts with: a reading, else the size the user typed, all of it taken as free. */
+/** The RAM size to go by when nothing reads it: the one the user typed, else the one on their Hugging Face hardware list. */
+export function givenRamMib(s: Settings): number | null {
+  return s.ramMib ?? s.hfRamMib;
+}
+
+/** The RAM the fit counts with: a reading, else the size the user gave, all of it taken as free. */
 function ramSizes(ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings): { total: number | null; avail: number | null } {
   if (ram?.totalMib != null) return { total: ram.totalMib, avail: ram.availableMib };
-  return { total: s.ramMib, avail: s.ramMib };
+  const given = givenRamMib(s);
+  return { total: given, avail: given };
 }
 
 export function memoryPicture(gpu: GpuInfo | null, ram: Pick<RamReading, "totalMib" | "availableMib"> | null, s: Settings, helper: HelperGpu | null = null, saved: SavedVram = null): MemoryPicture {

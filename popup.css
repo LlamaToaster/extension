@@ -592,7 +592,7 @@ button.ghost:hover { background: var(--ghost-hover); }
 /* The ordinary thin caret, in a muted text colour. */
 :is(#vramTotal, #ramTotal) { padding: 2px; width: calc(3ch + 8px); min-width: 0; }
 /* Where the size came from ("typed by you", ...): left of the value, no frame, half-transparent. */
-#vramSrc { border: 0; padding: 0; margin-right: 6px; color: var(--muted); }
+:is(#vramSrc, #ramSrc) { border: 0; padding: 0; margin-right: 6px; color: var(--muted); }
 #vramSrc.ok, #vramSrc.warn { color: var(--muted); }
 
 /* No size of this machine's own (VRAM not detected or set): the imagined range fills the whole bar, from the left. */

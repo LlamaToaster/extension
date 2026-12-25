@@ -4,7 +4,7 @@ import { keepRow } from "./keepRow";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperMemory, type HelperRam, type HelperResult } from "./helper";
-import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamSize } from "./hardware";
+import { detectGpu, givenRamMib, memoryPicture, readCpu, readRam, type MemoryPicture, type RamSize } from "./hardware";
 import { isFirefox } from "./platform";
 import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "./whatIfSlider";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
@@ -161,8 +161,9 @@ let helperMemory: HelperMemory | null = null;
 
 async function renderMemory() {
   const read = (await readRam()) ?? helperMemory;
-  // No reading: the size the user types, all of it counted as free.
-  const ram: RamSize | null = read ?? (settings.ramMib != null ? { totalMib: settings.ramMib, availableMib: settings.ramMib } : null);
+  // No reading: the size the user typed or set on Hugging Face, all of it counted as free.
+  const given = givenRamMib(settings);
+  const ram: RamSize | null = read ?? (given != null ? { totalMib: given, availableMib: given } : null);
   // "This machine" always shows the real one; the what-if box shows the imagined one.
   const store = await getVramStore();
   const saved = savedVram(store, cardName());
@@ -178,7 +179,8 @@ async function renderMemory() {
   $("ramInput").hidden = !typingRam;
   $("ram").hidden = typingRam;
   const ramField = $<HTMLInputElement>("ramTotal");
-  if (typingRam && document.activeElement !== ramField) ramField.value = settings.ramMib != null ? String(+(settings.ramMib / 1024).toFixed(1)) : "";
+  if (typingRam && document.activeElement !== ramField) ramField.value = given != null ? String(+(given / 1024).toFixed(1)) : "";
+  $("ramSrc").textContent = settings.ramMib == null && given != null ? SAVED_PILL.hf : "";
   if (read) parts("ram", [gb(read.availableMib)], " free of ", [size(read.totalMib)], ...(type ? [` · ${type}`] : []));
   else parts("ram", "…");
   $("ramBar").classList.toggle("unknown", !ram);

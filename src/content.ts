@@ -9,9 +9,10 @@
 import toasterSvg from "virtual:toaster-svg";
 import { ctxRoller } from "./ctxTween";
 import { deviceBudget, deviceInUseMib, evaluateFit, ramInUseMib, ramMarginSetting, type FitAnswer } from "./fit";
-import { detectGpu, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
+import { detectGpu, givenRamMib, memoryPicture, type MemoryPicture, type RamReading, type SavedVram } from "./hardware";
 import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore } from "./vramMemory";
-import { fetchHfVramMib, hfCheckDue, signedInUsername } from "./hfProfile";
+import { fetchHfHardware, hfCheckDue, hfRamMib, hfVramMib, signedInUsername } from "./hfProfile";
+import { isFirefox } from "./platform";
 import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
@@ -494,7 +495,7 @@ function renderMarginNotice(p: PageState, info: ModelInfo) {
   }
   // A card with no worker reading its free VRAM: the whole card is counted as free.
   const vramBlind = mem.kind === "vram" && !mem.measured && !settings.cpuOnly;
-  // Firefox without the helper: the RAM size is typed, how much of it is free is not known.
+  // Firefox without the helper: the RAM size is typed or from the Hugging Face profile, how much of it is free is not known.
   const ramBlind = ram.totalMib == null;
   // Unified memory is one pool: just "memory". Otherwise name what has no margin ("RAM/VRAM").
   const what = mem.kind === "unified" ? "memory" : ["RAM", "VRAM"].filter((x) => noMargin.includes(x)).join("/");
@@ -866,8 +867,8 @@ function scan() {
   }
 }
 
-/** On a Hugging Face page, when no reading or remembered size covers this card:
- * ask Hugging Face who is signed in here and remember the card's size from that
+/** On a Hugging Face page, when no reading or remembered size covers this card (or, in Firefox, the RAM):
+ * ask Hugging Face who is signed in here and remember the sizes from that
  * user's hardware list. At most once an hour (hfCheckDue). */
 async function lookUpHfHardware() {
   let here = gpu;
@@ -876,14 +877,21 @@ async function lookUpHfHardware() {
     gpu = here;
     await chrome.storage.local.set({ gpu: here });
   }
+  // Only Firefox can lack the RAM's size, and only without the helper: ask the background before asking Hugging Face.
+  let ramNeeded = isFirefox() && givenRamMib(settings) == null;
+  if (ramNeeded) {
+    if (!ram) await refreshRam();
+    ramNeeded = ram?.totalMib == null;
+  }
   const { hfSignedOutAt } = await chrome.storage.local.get("hfSignedOutAt");
   const due = hfCheckDue({
     readingKnown: here.vramMib != null,
     saved,
+    ramNeeded,
     lastCheckedAt: typeof hfSignedOutAt === "number" ? hfSignedOutAt : null,
     now: Date.now(),
   });
-  if (!due || !here.name) return;
+  if (!due || (!here.name && !ramNeeded)) return;
   // One attempt per page load. The hour's pause starts only when Hugging Face
   // answered that nobody is signed in: a failed request or a card missing from
   // the profile must not lock out the next try (the user may add it, or retry).
@@ -892,8 +900,11 @@ async function lookUpHfHardware() {
     await chrome.storage.local.set({ hfSignedOutAt: Date.now() });
     return;
   }
-  const mib = await fetchHfVramMib(user, here.name);
-  if (mib != null) await rememberVram(here.name, "hf", mib);
+  const items = await fetchHfHardware(user);
+  const vramMib = here.name ? hfVramMib(items, here.name, !!here.modelHidden) : null;
+  if (vramMib != null) await rememberVram(here.name, "hf", vramMib);
+  const ramMib = ramNeeded ? hfRamMib(items, /apple/i.test(here.name ?? "")) : null;
+  if (ramMib != null) await setSettings({ hfRamMib: ramMib });
 }
 
 async function init() {
