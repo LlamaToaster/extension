@@ -49,8 +49,9 @@ function partKind(h: HeaderFacts): NotModelKind | null {
     if (h.tensors.some((t) => /^dspark\./.test(t.name))) return "dspark";
     if (h.tensors.some((t) => /^mtp\.|\.nextn\.|(?:^|\.)eh_proj\./.test(t.name)) || (own != null && inFile.size > 0)) return "mtp";
   }
-  // No block count: nothing says how much of it should be here.
-  if (own == null || own <= 0 || h.tensors.length === 0) return null;
+  // No block count: nothing says how much of it should be here. Other engines
+  // (acestep, VAEs) name their tensors their own way: nothing to count.
+  if (own == null || own <= 0 || !h.tensors.some((t) => /^(?:blk\.\d+|token_embd)\./.test(t.name))) return null;
   let missing = 0;
   for (let i = 0; i < own; i++) if (!inFile.has(i)) missing++;
   return missing > 0 || !h.tensors.some((t) => t.name.startsWith("token_embd.")) ? "part" : null;

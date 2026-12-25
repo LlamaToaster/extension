@@ -89,5 +89,7 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ blocks: null, mtpBlocks: null, tensors: [mtp] }))).toBe("mtp");
     expect(notModelKind(h({ tensors: [b0] }))).toBe("part");
     expect(notModelKind(h({ tensors: [embd] }))).toBe("part");
+    // Another engine's names: no telling.
+    expect(notModelKind(h({ architecture: "acestep-dit", type: null, tensors: [t("layers.0.self_attn.q_proj.weight", 8, 8)] }))).toBeNull();
   });
 });
