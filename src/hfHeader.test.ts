@@ -14,6 +14,21 @@ describe("onlyLookupTables", () => {
     expect(onlyLookupTables([t("per_layer_token_embd.weight", 8960, 262144)])).toBe(true);
   });
 
+  it("allows the token embeddings and small helpers beside the table", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 160, 320001536), t("token_embd.weight", 2560, 248320)])).toBe(true);
+    expect(onlyLookupTables([t("ple.weight", 160, 320001536), t("ple.layer_multipliers", 3), t("ple.ngram_heads_offsets", 16)])).toBe(true);
+    expect(onlyLookupTables([t("engram.meta.token_map", 129280), t("engram.meta.primes", 8, 3, 2), t("blk.1.engram_embed.weight", 256, 384006168), t("blk.1.engram_embed.scale", 8, 384006168)])).toBe(true);
+  });
+
+  it("a tiny test model with a table is still a model", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 8, 262144), t("token_embd.weight", 8, 262144), t("blk.0.attn_q.weight", 8, 8)])).toBe(false);
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 8, 262144), t("token_embd.weight", 8, 262144), t("output_norm.weight", 8)])).toBe(false);
+  });
+
+  it("an engram adapter, tables with the network that reads them, is not a bare table", () => {
+    expect(onlyLookupTables([t("engram.table.6.0", 32, 16384), t("engram.hidden_key.6", 1024, 64), t("engram.value.6", 64, 1024)])).toBe(false);
+  });
+
   it("a model that keeps its table inside is a model", () => {
     expect(onlyLookupTables([t("per_layer_token_embd.weight", 128, 160003584), t("token_embd.weight", 2048, 248320), t("blk.0.attn_q.weight", 2048, 2048)])).toBe(false);
     expect(onlyLookupTables([t("token_embd.weight", 2048, 248320)])).toBe(false);

@@ -79,14 +79,20 @@ class NeedMore extends Error {}
 // tokens): only an n-gram hash table is this long. The published ones have
 // 40 to 770 million rows.
 const NGRAM_ROWS_MIN = 2 ** 21;
+// What may lie beside a table: hash primes, offsets, a token map (129 280 entries).
+const TABLE_HELPER_MAX = 2 ** 20;
+const NETWORK_TENSOR = /^(?:blk\.|output|(?:model\.)?(?:language_model\.)?layers\.)/;
 
-/** Whether a file holds lookup tables and nothing else: an engram or
- * per-layer embedding table kept apart from its model (llama.cpp's --ple).
+/** Whether a file holds lookup tables and no network: an engram or per-layer
+ * embedding table kept apart from its model (llama.cpp's --ple). Some come with
+ * the model's token_embd or a few small helper tensors; a model has blocks.
  * Judged by the tensors alone. File names don't tell ("…-Engram-Q2_K" is also a
  * whole model), nor does the metadata (some tables say general.type "model"
  * and carry its block_count), and the tensor's name differs by converter. */
 export function onlyLookupTables(tensors: { name: string; dims: number[] }[]): boolean {
-  return tensors.length > 0 && tensors.every((t) => rowTableKind(t.name, undefined, undefined) != null || (t.dims.length > 1 && Math.max(...t.dims) > NGRAM_ROWS_MIN));
+  const isTable = (t: { name: string; dims: number[] }) => rowTableKind(t.name, undefined, undefined) != null || (t.dims.length > 1 && Math.max(...t.dims) > NGRAM_ROWS_MIN);
+  const besideTable = (t: { name: string; dims: number[] }) => t.name.startsWith("token_embd.") || (!NETWORK_TENSOR.test(t.name) && t.dims.reduce((n, d) => n * d, 1) <= TABLE_HELPER_MAX);
+  return tensors.some(isTable) && tensors.every((t) => isTable(t) || besideTable(t));
 }
 
 interface TensorWalk {
