@@ -51,7 +51,7 @@
       <label class="whatif-on" data-tip="What if you had more memory? Slide right to check models against bigger RAM and VRAM."><input type="checkbox" id="whatIfOn" /> What if I had more?</label>
       <div class="row"><span class="k">CPU</span><span class="v" id="cpu">…</span></div>
       <div class="real" id="ramReal">
-        <div class="row"><span class="k">RAM</span><span class="v"><span id="ram">…</span><span id="ramInput" hidden><input type="number" id="ramTotal" min="0" step="1" max="9999" aria-label="RAM size, GiB" title="Your browser can't read the RAM size: type it here, or install the local helper" /> GiB</span></span></div>
+        <div class="row"><span class="k">RAM</span><span class="v"><span id="ram">…</span><span id="ramInput" hidden><span class="pill" id="ramSrc"></span> <input type="number" id="ramTotal" min="0" step="1" max="9999" aria-label="RAM size, GiB" title="Your browser can't read the RAM size: type it here, set it in your Hugging Face hardware settings, or install the local helper" /> GiB</span></span></div>
         <div class="bar" id="ramBar"><i class="llama"></i><i class="other"></i><i class="keep"></i><i class="edge"></i></div>
         <div class="keep-track" id="ramKeep" role="slider" tabindex="0" aria-label="Keep free: RAM the model may use"><span class="lbl use">Use</span><span class="lbl free">Keep free</span><i class="lever"></i><span class="val use"></span><span class="val free"></span></div>
       </div>

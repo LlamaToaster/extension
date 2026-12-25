@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HF_CHECK_EVERY_MS, fetchHfVramMib, hfCheckDue, matchHfCard, signedInHfVramMib, signedInUsername, skuCore, type HfHardwareItem } from "./hfProfile";
+import { HF_CHECK_EVERY_MS, fetchHfHardware, hfCheckDue, hfRamMib, hfVramMib, matchHfCard, matchHfMaker, signedInUsername, skuCore, type HfHardwareItem } from "./hfProfile";
 
 const ITEMS: HfHardwareItem[] = [
   { sku: ["GPU", "NVIDIA", "RTX 3090"], mem: 24, num: 2 },
@@ -45,24 +45,60 @@ describe("matchHfCard", () => {
   });
 });
 
-describe("fetchHfVramMib", () => {
-  it("reads the card's memory from a public profile, in MiB, without cookies", async () => {
+describe("matchHfMaker: the browser hides the model (Firefox)", () => {
+  it("takes the maker's primary GPU, or the only one", () => {
+    expect(matchHfMaker(ITEMS, "AMD graphics card")?.sku[2]).toBe("RX 6600 XT");
+    expect(matchHfMaker(ITEMS.slice(0, 1), "NVIDIA graphics card")?.mem).toBe(24);
+  });
+  it("does not choose between several, or take another maker's", () => {
+    expect(matchHfMaker(ITEMS, "NVIDIA graphics card")).toBeNull();
+    expect(matchHfMaker(ITEMS, "Intel graphics card")).toBeNull();
+  });
+});
+
+describe("hfVramMib", () => {
+  it("gives the card's memory in MiB, by its name or, where the browser hides that, by its maker", () => {
+    expect(hfVramMib(ITEMS, "NVIDIA GeForce RTX 3060")).toBe(12 * 1024);
+    expect(hfVramMib(ITEMS, "AMD graphics card", true)).toBe(8 * 1024);
+    expect(hfVramMib(ITEMS, "AMD graphics card")).toBeNull();
+    expect(hfVramMib(ITEMS, "NVIDIA GeForce RTX 4090")).toBeNull();
+  });
+});
+
+describe("hfRamMib", () => {
+  const cpu = (mem: number, isPrimary?: boolean): HfHardwareItem => ({ sku: ["CPU", "AMD", "Ryzen Zen 3 5000 (Ryzen 5)"], mem, num: 1, isPrimary });
+  it("reads the RAM picked with the processor, never a card's or a Mac's memory", () => {
+    expect(hfRamMib([...ITEMS, cpu(32, true)], false)).toBe(32 * 1024);
+    expect(hfRamMib(ITEMS, false)).toBeNull();
+  });
+  it("reads a Mac's unified memory on Apple silicon", () => {
+    expect(hfRamMib([...ITEMS, cpu(32, true)], true)).toBe(16 * 1024);
+  });
+  it("takes the primary processor, or the size several share, and does not choose otherwise", () => {
+    expect(hfRamMib([cpu(64), cpu(32, true)], false)).toBe(32 * 1024);
+    expect(hfRamMib([cpu(64), cpu(64)], false)).toBe(64 * 1024);
+    expect(hfRamMib([cpu(64), cpu(32)], false)).toBeNull();
+  });
+});
+
+describe("fetchHfHardware", () => {
+  it("reads the list from a public profile, without cookies", async () => {
     const seen: { url: string; init?: RequestInit }[] = [];
     const { fetchFn } = site({ "/api/users/some-user/overview": { body: { hardwareItems: ITEMS } } }, seen);
-    expect(await fetchHfVramMib("some-user", "NVIDIA GeForce RTX 3060", fetchFn)).toBe(12 * 1024);
+    expect(await fetchHfHardware("some-user", fetchFn)).toEqual(ITEMS);
     expect(seen[0]?.url).toBe("https://huggingface.co/api/users/some-user/overview");
     expect(seen[0]?.init?.credentials).toBe("omit");
   });
-  it("is null for a card the profile doesn't list, or an error", async () => {
-    expect(await fetchHfVramMib("some-user", "NVIDIA GeForce RTX 4090", site({ "/overview": { body: { hardwareItems: ITEMS } } }).fetchFn)).toBeNull();
-    expect(await fetchHfVramMib("some-user", "NVIDIA GeForce RTX 3060", site({ "/overview": { status: 404, body: {} } }).fetchFn)).toBeNull();
-    expect(await fetchHfVramMib("some-user", "NVIDIA GeForce RTX 3060", (async () => { throw new Error("offline"); }) as typeof fetch)).toBeNull();
+  it("is empty for a profile without a list, or an error", async () => {
+    expect(await fetchHfHardware("some-user", site({ "/overview": { body: {} } }).fetchFn)).toEqual([]);
+    expect(await fetchHfHardware("some-user", site({ "/overview": { status: 404, body: {} } }).fetchFn)).toEqual([]);
+    expect(await fetchHfHardware("some-user", (async () => { throw new Error("offline"); }) as typeof fetch)).toEqual([]);
   });
   it("sends nothing for an invalid username", async () => {
     const seen: { url: string }[] = [];
     const { fetchFn } = site({}, seen);
-    expect(await fetchHfVramMib("bad user/../x", "NVIDIA GeForce RTX 3060", fetchFn)).toBeNull();
-    expect(await fetchHfVramMib("", "NVIDIA GeForce RTX 3060", fetchFn)).toBeNull();
+    expect(await fetchHfHardware("bad user/../x", fetchFn)).toEqual([]);
+    expect(await fetchHfHardware("", fetchFn)).toEqual([]);
     expect(seen).toHaveLength(0);
   });
 });
@@ -82,20 +118,6 @@ describe("signedInUsername", () => {
   });
 });
 
-describe("signedInHfVramMib", () => {
-  it("reads the signed-in user's card, and asks the profile only once a name is known", async () => {
-    const seen: { url: string }[] = [];
-    const ok = site({ "/api/whoami-v2": { body: { name: "some-user" } }, "/api/users/some-user/overview": { body: { hardwareItems: ITEMS } } }, seen);
-    expect(await signedInHfVramMib("NVIDIA GeForce RTX 3060", ok.fetchFn)).toBe(12 * 1024);
-    expect(seen.map((s) => s.url)).toEqual(["https://huggingface.co/api/whoami-v2", "https://huggingface.co/api/users/some-user/overview"]);
-
-    const seenOut: { url: string }[] = [];
-    const out = site({ "/api/whoami-v2": { status: 401, body: { error: "Invalid username or password." } } }, seenOut);
-    expect(await signedInHfVramMib("NVIDIA GeForce RTX 3060", out.fetchFn)).toBeNull();
-    expect(seenOut).toHaveLength(1);
-  });
-});
-
 describe("hfCheckDue", () => {
   const now = 10_000_000_000;
   const base = { readingKnown: false, saved: null, lastCheckedAt: null, now };
@@ -110,6 +132,10 @@ describe("hfCheckDue", () => {
   });
   it("still asks when only a typed size is remembered, since the profile outranks it", () => {
     expect(hfCheckDue({ ...base, saved: { source: "manual" } })).toBe(true);
+  });
+  it("asks for a missing RAM size even when the card is known", () => {
+    expect(hfCheckDue({ ...base, saved: { source: "hf" }, ramNeeded: true })).toBe(true);
+    expect(hfCheckDue({ ...base, readingKnown: true, ramNeeded: true, lastCheckedAt: now - 1000 })).toBe(false);
   });
   it("asks at most once per hour", () => {
     expect(hfCheckDue({ ...base, lastCheckedAt: now - 1000 })).toBe(false);

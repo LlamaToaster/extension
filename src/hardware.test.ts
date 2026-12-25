@@ -64,6 +64,12 @@ describe("memoryPicture: RAM the browser can't read (Firefox)", () => {
     expect(memoryPicture(card, none, typed)).toMatchObject({ ramTotalMib: 32768, ramAvailableMib: 32768 });
     expect(memoryPicture(card, { totalMib: 16384, availableMib: 9000 }, typed)).toMatchObject({ ramTotalMib: 16384, ramAvailableMib: 9000 });
   });
+  it("uses the Hugging Face profile's size until one is typed", () => {
+    const listed = { ...DEFAULT_SETTINGS, hfRamMib: 65536 };
+    expect(memoryPicture(card, none, listed)).toMatchObject({ ramTotalMib: 65536, ramAvailableMib: 65536 });
+    expect(memoryPicture(card, none, { ...listed, ramMib: 32768 })).toMatchObject({ ramTotalMib: 32768 });
+    expect(memoryPicture(card, { totalMib: 16384, availableMib: 9000 }, listed)).toMatchObject({ ramTotalMib: 16384 });
+  });
   it("leaves shared memory unknown until there is a size", () => {
     const shared = { ...card, name: "Intel integrated graphics", unified: true };
     expect(memoryPicture(shared, none, DEFAULT_SETTINGS)).toMatchObject({ kind: "unified", vramUnknown: true, ramTotalMib: null });
