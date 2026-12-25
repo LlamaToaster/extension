@@ -68,6 +68,11 @@ describe("mapChipFiles", () => {
     expect(mapChipsBySize([{ label: "Q4_K_M", gb: 20 }, { label: "Q4_K_M", gb: 20.3, badged: true }], files)).toEqual(["m-Q4_K_M.gguf", "m-MTP-Q4_K_M.gguf"]);
   });
 
+  it("finds a file whose quant is in the middle of its name, by size", () => {
+    const files = [f("m-Layers37-42Q4KExperts-F16-chat-v2.gguf", 165e9), f("m-F16-chat.gguf", 156e9), f("m-Q8_0.gguf", 300e9)];
+    expect(mapChipsBySize([{ label: "F16", gb: 156 }, { label: "F16", gb: 165 }, { label: "Q8_0", gb: 300 }], files)).toEqual(["m-F16-chat.gguf", "m-Layers37-42Q4KExperts-F16-chat-v2.gguf", "m-Q8_0.gguf"]);
+  });
+
   it("EAGLE3 drafts get our badge; a model named -MTP- stays a model", () => {
     expect(mapChipFiles(["F16"], [f("Qwen3-8B-speculator.eagle3-F16.gguf")]).drafts.get("F16")?.label).toBe("EAGLE3");
     expect(mapChipFiles(["Q4_K_M"], [f("Qwen3.6-27B-MTP-Q4_K_M.gguf")]).models.get("Q4_K_M")).toBe("Qwen3.6-27B-MTP-Q4_K_M.gguf");

@@ -39,22 +39,32 @@ export function onlyLookupTables(tensors: { name: string; dims: number[] }[]): b
   return tensors.some(isTable) && tensors.every((t) => isTable(t) || besideTable(t));
 }
 
+const MTP_TENSOR = /^mtp\.|\.nextn\.|(?:^|\.)eh_proj\./;
+// What a head kept in its own file borrows from the model.
+const HEAD_HELPER = /^(?:token_embd|output|output_norm|rope_freqs)\./;
+
 /** The part of a network the file holds when it is not the whole of it: null
- * when every block of the model and its token embeddings are there. */
+ * for a whole model, and for anything this can't tell from one. */
 function partKind(h: HeaderFacts): NotModelKind | null {
-  const inFile = new Set(h.tensors.flatMap((t) => /^blk\.(\d+)\./.exec(t.name)?.[1] ?? []).map(Number));
+  const names = h.tensors.map((t) => t.name);
+  const inFile = new Set(names.flatMap((n) => /^(?:(?:enc|dec)\.)?blk\.(\d+)\./.exec(n)?.[1] ?? []).map(Number));
   const own = h.blocks != null ? h.blocks - (h.mtpBlocks ?? 0) : null;
+  // A lone head: the last blocks and none of the model's own, or nothing but mtp tensors.
   const ownInFile = own == null ? inFile.has(0) : [...inFile].some((i) => i < own);
   if (!ownInFile) {
-    if (h.tensors.some((t) => /^dspark\./.test(t.name))) return "dspark";
-    if (h.tensors.some((t) => /^mtp\.|\.nextn\.|(?:^|\.)eh_proj\./.test(t.name)) || (own != null && inFile.size > 0)) return "mtp";
+    if (names.some((n) => /^dspark\./.test(n)) && names.every((n) => /^dspark\./.test(n) || HEAD_HELPER.test(n))) return "dspark";
+    const lastBlocks = inFile.size > 0 && (own != null || names.some((n) => MTP_TENSOR.test(n)));
+    if (lastBlocks || (names.some((n) => MTP_TENSOR.test(n)) && names.every((n) => MTP_TENSOR.test(n) || HEAD_HELPER.test(n)))) return "mtp";
   }
-  // No block count: nothing says how much of it should be here. Other engines
-  // (acestep, VAEs) name their tensors their own way: nothing to count.
-  if (own == null || own <= 0 || !h.tensors.some((t) => /^(?:blk\.\d+|token_embd)\./.test(t.name))) return null;
-  let missing = 0;
-  for (let i = 0; i < own; i++) if (!inFile.has(i)) missing++;
-  return missing > 0 || !h.tensors.some((t) => t.name.startsWith("token_embd.")) ? "part" : null;
+  // Missing blocks alone prove nothing: a looped model (Inkling 2, SenseNova
+  // Loop) stores the blocks it repeats once. A part lacks an end of the network
+  // too. Other engines (acestep, VAEs) name tensors their own way: no telling.
+  if (own == null || own <= 0 || !(inFile.size > 0 || names.some((n) => n.startsWith("token_embd.")))) return null;
+  let missing = false;
+  for (let i = 0; i < own; i++) if (!inFile.has(i)) missing = true;
+  const start = names.some((n) => n.startsWith("token_embd."));
+  const end = names.some((n) => /(?:^|\.)output_norm\./.test(n));
+  return missing && !(start && end) ? "part" : null;
 }
 
 /** Null for a model (or anything this can't tell from one). */
