@@ -1,6 +1,6 @@
 # Standalone installer for the LlamaToaster browser extension's local VRAM helper (Windows).
 # No admin rights, no Node.js, no git, no account, no background service, no network calls after install.
-# Chrome/Edge/Brave starts this read-only host on demand via native messaging.
+# Chrome/Edge/Brave/Firefox starts this read-only host on demand via native messaging.
 #
 # Install or update (PowerShell):
 #   irm https://llamatoaster.com/helper.ps1 | iex
@@ -26,10 +26,10 @@ if ($Uninstall) {
     } else {
         $name = "com.llamatoaster.vram"
         $manifest = Join-Path $InstallDir "$name.json"
-        foreach ($b in @("Google\Chrome", "Microsoft\Edge", "BraveSoftware\Brave-Browser", "Chromium")) {
+        foreach ($b in @("Google\Chrome", "Microsoft\Edge", "BraveSoftware\Brave-Browser", "Chromium", "Mozilla")) {
             $key = "HKCU:\Software\$b\NativeMessagingHosts\$name"
             $cur = try { (Get-ItemProperty -Path $key -Name "(default)" -ErrorAction Stop)."(default)" } catch { $null }
-            if ($cur -and ($cur -ieq $manifest)) {
+            if ($cur -and (($cur -ieq $manifest) -or ($cur -ieq (Join-Path $InstallDir "$name.firefox.json")))) {
                 Remove-Item $key -ErrorAction SilentlyContinue
             }
         }
@@ -62,7 +62,7 @@ foreach ($file in @("vram-host.ps1", "vram-host.bat", "register.ps1")) {
 
 Write-Host ""
 Write-Host "LlamaToaster local helper installed in $InstallDir" -ForegroundColor Green
-Write-Host "Registered for Chrome, Edge, Brave and Chromium (current user only, no background service)."
+Write-Host "Registered for Chrome, Edge, Brave, Chromium and Firefox (current user only, no background service)."
 Write-Host "Reopen the LlamaToaster popup to see live free VRAM."
 Write-Host ""
 Write-Host "To remove later:" -ForegroundColor DarkGray
