@@ -3,8 +3,9 @@ import { ctxRoller } from "./ctxTween";
 import { keepRow } from "./keepRow";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
-import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperRam, type HelperResult } from "./helper";
-import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamReading } from "./hardware";
+import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperMemory, type HelperRam, type HelperResult } from "./helper";
+import { detectGpu, memoryPicture, readCpu, readRam, type MemoryPicture, type RamSize } from "./hardware";
+import { isFirefox } from "./platform";
 import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "./whatIfSlider";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
 import { gradeSvg } from "../shared/breadMarks";
@@ -148,12 +149,20 @@ function helperReason(r: HelperResult | null): string {
   if (r?.ok) return "";
   // Chrome refuses a host that doesn't list this extension's ID: the helper was registered before that ID was added.
   if (r && /forbidden|not allowed/i.test(r.error)) return "The local helper on this machine needs an update for this extension. Re-run in a terminal:";
+  if (firefox && (!r || r.missing)) return "Firefox can't see your RAM, your GPU's model or its memory. This optional helper reads them, and which apps use them. Run in a terminal:";
   if (!r || r.missing) return "Your browser can't see GPU memory. This optional helper reads free VRAM and which apps use it. Run in a terminal:";
   return `Local helper error (${r.error}). Re-run to update:`;
 }
 
+/** Firefox tells an extension neither the RAM's size nor the card's model. */
+const firefox = isFirefox();
+/** The helper's RAM figures, for a browser without its own. */
+let helperMemory: HelperMemory | null = null;
+
 async function renderMemory() {
-  const ram = await readRam();
+  const read = (await readRam()) ?? helperMemory;
+  // No reading: the size the user types, all of it counted as free.
+  const ram: RamSize | null = read ?? (settings.ramMib != null ? { totalMib: settings.ramMib, availableMib: settings.ramMib } : null);
   // "This machine" always shows the real one; the what-if box shows the imagined one.
   const store = await getVramStore();
   const saved = savedVram(store, cardName());
@@ -164,8 +173,16 @@ async function renderMemory() {
   renderWhatIf(mem, ram, llamaRam);
 
   const type = ramLabel(ramInfo);
-  if (ram) parts("ram", [gb(ram.availableMib)], " free of ", [size(ram.totalMib)], ...(type ? [` · ${type}`] : []));
-  else parts("ram", "unknown");
+  // The field waits for the helper's first answer, so it doesn't flash up on a machine that has one.
+  const typingRam = !read && helperRes != null;
+  $("ramInput").hidden = !typingRam;
+  $("ram").hidden = typingRam;
+  const ramField = $<HTMLInputElement>("ramTotal");
+  if (typingRam && document.activeElement !== ramField) ramField.value = settings.ramMib != null ? String(+(settings.ramMib / 1024).toFixed(1)) : "";
+  if (read) parts("ram", [gb(read.availableMib)], " free of ", [size(read.totalMib)], ...(type ? [` · ${type}`] : []));
+  else parts("ram", "…");
+  $("ramBar").classList.toggle("unknown", !ram);
+  if (!ram) setBar("ramBar", 0, 0, 1);
   $("ram").title = ramInfo ? "" : "RAM type and speed come from the optional local helper";
   if (ram) setBar("ramBar", llamaRam, ram.totalMib - ram.availableMib - llamaRam, ram.totalMib, barApps(helperRes?.ok ? helperRes.reading.topRam : null, APP_MIN_MIB.ram));
 
@@ -173,7 +190,7 @@ async function renderMemory() {
   // Without the helper, a software renderer means Chrome lost its GPU: say how to get it back.
   const chromeNoGpu = !helper && !!gpu?.softwareRenderer;
   const name = helper?.name ?? (chromeNoGpu ? "none found · restart Chrome" : gpu?.noGpu ? "none found" : gpu?.name ?? "unknown");
-  $("gpu").title = chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the local helper reads the card directly." : "";
+  $("gpu").title = !helper && gpu?.modelHidden ? "Firefox doesn't tell extensions the exact model. The local helper reads it." : chromeNoGpu ? "Chrome is drawing without its GPU. Restart Chrome; if it stays this way, update the GPU driver. Installing the local helper reads the card directly." : "";
   const vram = vramSize(mem);
   if (mem.kind === "vram" && vram != null) parts("gpu", `${name} · ${size(vram)}`);
   else parts("gpu", name);
@@ -214,7 +231,7 @@ async function renderMemory() {
 
   // Unified memory is one pool: one "Memory" bar under the GPU row, on the scale of the whole RAM, with the
   // part the GPU can reach striped. The RAM bar above it and its lever go; the GPU's lever is the only one.
-  const uni = mem.kind === "unified" && ram != null;
+  const uni = mem.kind === "unified" && ram != null && !typingRam;
   $("ramReal").hidden = uni;
   $("availLabel").textContent = uni ? "Memory" : mem.kind === "unified" ? "GPU can use" : mem.kind === "cpu" ? "Model memory" : "VRAM";
   // CPU only: no GPU memory to describe, so the row goes (RAM has its own above).
@@ -257,7 +274,9 @@ async function renderMemory() {
   note.className = "note";
   if (workerUp) {
     // The helper may take a moment to answer: the offer above disappears and this line takes its place.
-    note.textContent = "Local helper is installed: memory is read automatically.";
+    note.textContent = firefox && !read
+      ? "The local helper on this machine is too old to read RAM for Firefox. Re-run its install command to update it."
+      : "Local helper is installed: memory is read automatically.";
   } else note.textContent = "";
   // How the "GPU can use" share was found: a hover on its legend entry, and only while no helper reads it.
   const reachTip = workerUp
@@ -300,7 +319,7 @@ function whatIfValue(id: "ram" | "vram"): number {
   return v ?? whatIfModels[id].own;
 }
 
-function renderWhatIf(real: MemoryPicture, ram: RamReading | null, llamaRam: number) {
+function renderWhatIf(real: MemoryPicture, ram: RamSize | null, llamaRam: number) {
   const unified = real.kind === "unified";
   const ownVram = real.kind === "vram" && !real.vramUnknown ? real.deviceTotalMib : 0;
   whatIfModels.ram = whatIfModel(unified ? "unified" : "ram", real.ramTotalMib ?? 0);
@@ -640,7 +659,7 @@ async function main() {
   await chrome.storage.local.set({ gpu: fresh });
 
   const cpu = await readCpu();
-  if (cpu) parts("cpu", `${cpu.model} · ${cpu.threads} threads`);
+  if (cpu) parts("cpu", `${cpu.model ? `${cpu.model} · ` : ""}${cpu.threads} threads`);
   else parts("cpu", "unknown");
 
   setHtml($("ticks"), ticksHtml());
@@ -681,6 +700,12 @@ async function main() {
   $<HTMLSelectElement>("kind").addEventListener("change", (e) => {
     const v = (e.target as HTMLSelectElement).value;
     void save({ cpuOnly: v === "cpu", unifiedOverride: v === "auto" || v === "cpu" ? null : v === "unified" });
+  });
+  // That flag is Chrome's. The other two ways work in Firefox too.
+  $("flagsTip").closest("li")!.hidden = firefox;
+  $<HTMLInputElement>("ramTotal").addEventListener("change", (e) => {
+    const v = Math.min(9999, parseFloat((e.target as HTMLInputElement).value));
+    void save({ ramMib: Number.isFinite(v) && v > 0 ? Math.round(v * 1024) : null }, true);
   });
   // chrome:// links can't be followed from an extension page: open them through tabs.create.
   $("flagsTip").addEventListener("click", (e) => {
@@ -808,6 +833,7 @@ async function main() {
       .catch((e: unknown): HelperResult => ({ ok: false, missing: false, error: e instanceof Error ? e.message : String(e) }));
     helperRes = r.ok ? { ok: true, reading: keepAppsFrom(r.reading, prev, asked) } : r;
     helper = helperRes.ok ? primaryGpu(helperRes.reading) : null;
+    helperMemory = helperRes.ok ? helperRes.reading.memory : null;
     if (helperRes.ok) {
       // Asked once per open: it doesn't change, and on Linux it's a dmidecode run.
       askRam = false;

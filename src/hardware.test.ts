@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cleanRendererName, integratedFromType, looksUnified, memoryPicture, vramFromHeaps, withTensorLimit } from "./hardware";
+import { cleanRendererName, hiddenModel, integratedFromType, looksUnified, memoryPicture, vramFromHeaps, withTensorLimit } from "./hardware";
 import { DEFAULT_SETTINGS, type GpuInfo } from "./settings";
 import type { HelperGpu } from "./helper";
+import { vramKey } from "./vramMemory";
 
 describe("cleanRendererName", () => {
   it("names the Apple chip from ANGLE's Metal renderer string (Mac)", () => {
@@ -33,6 +34,40 @@ describe("looksUnified", () => {
     expect(looksUnified("Intel(R) Arc(TM) A770 Graphics", null)).toBe(false);
     expect(looksUnified("Intel(R) Arc(TM) B580 Graphics", null)).toBe(false);
     expect(looksUnified("AMD Radeon RX Vega 64", null)).toBe(false);
+  });
+});
+
+describe("hiddenModel: Firefox's stand-ins for the real card", () => {
+  const d3d = (vendor: string, card: string) => `ANGLE (${vendor}, ${card} Direct3D11 vs_5_0 ps_5_0), or similar`;
+  it("keeps the maker and the kind of GPU, never the stand-in's model", () => {
+    expect(hiddenModel(d3d("NVIDIA", "NVIDIA GeForce GTX 980"))).toEqual({ name: "NVIDIA graphics card", unified: false });
+    expect(hiddenModel(d3d("AMD", "Radeon R9 200 Series"))).toEqual({ name: "AMD graphics card", unified: false });
+    expect(hiddenModel(d3d("AMD", "Radeon HD 3200 Graphics"))).toEqual({ name: "AMD integrated graphics", unified: true });
+    expect(hiddenModel(d3d("Intel", "Intel(R) HD Graphics 400"))).toEqual({ name: "Intel integrated graphics", unified: true });
+    expect(hiddenModel(d3d("Intel", "Intel(R) Arc(TM) A750 Graphics"))).toEqual({ name: "Intel graphics card", unified: false });
+    expect(hiddenModel("Apple M1, or similar")).toEqual({ name: "Apple silicon", unified: true });
+  });
+  it("leaves real names and software renderers alone", () => {
+    expect(hiddenModel("ANGLE (AMD, AMD Radeon RX 6600 XT (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)")).toBeNull();
+    expect(hiddenModel("llvmpipe, or similar")).toBeNull();
+  });
+  it("gives a name a VRAM size can be remembered under", () => {
+    for (const card of ["NVIDIA GeForce GTX 980", "Radeon R9 200 Series", "Intel(R) HD Graphics"]) expect(vramKey(hiddenModel(d3d("x", card))!.name)).toBeTruthy();
+  });
+});
+
+describe("memoryPicture: RAM the browser can't read (Firefox)", () => {
+  const none = { totalMib: null, availableMib: null };
+  const typed = { ...DEFAULT_SETTINGS, ramMib: 32768 };
+  const card: GpuInfo = { name: "NVIDIA graphics card", vendor: null, architecture: null, unified: false, noGpu: false, vramMib: null, modelHidden: true, detectedAt: 0 };
+  it("counts the typed size as free, and any reading beats it", () => {
+    expect(memoryPicture(card, none, typed)).toMatchObject({ ramTotalMib: 32768, ramAvailableMib: 32768 });
+    expect(memoryPicture(card, { totalMib: 16384, availableMib: 9000 }, typed)).toMatchObject({ ramTotalMib: 16384, ramAvailableMib: 9000 });
+  });
+  it("leaves shared memory unknown until there is a size", () => {
+    const shared = { ...card, name: "Intel integrated graphics", unified: true };
+    expect(memoryPicture(shared, none, DEFAULT_SETTINGS)).toMatchObject({ kind: "unified", vramUnknown: true, ramTotalMib: null });
+    expect(memoryPicture(shared, none, typed)).toMatchObject({ vramUnknown: false, deviceTotalMib: 32768 });
   });
 });
 

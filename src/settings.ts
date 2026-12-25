@@ -19,6 +19,8 @@ export interface GpuInfo {
   vramMib?: number | null;
   /** WebGPU's largest buffer, MiB (adapter.limits.maxBufferSize). Null when not read. */
   maxBufferMib?: number | null;
+  /** The browser hides the model (Firefox): name says only the maker and kind of GPU. */
+  modelHidden?: boolean;
   detectedAt: number;
 }
 
@@ -40,6 +42,8 @@ export interface Settings {
   ramMarginMode: MarginMode;
   /** The fixed amount kept free in RAM (ramMarginMode "preset"), MiB. */
   ramMarginMib: number;
+  /** The RAM size the user typed, MiB, for a browser that can't read it (Firefox without the local helper). A reading beats it. */
+  ramMib: number | null;
   /** null = auto (detected). */
   unifiedOverride: boolean | null;
   /** Run as CPU-only regardless of the GPU found. */
@@ -65,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   marginMib: 0,
   ramMarginMode: "preset",
   ramMarginMib: 0,
+  ramMib: null,
   unifiedOverride: null,
   cpuOnly: false,
   sidePanel: false,

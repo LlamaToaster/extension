@@ -284,15 +284,22 @@ function renderChip(c: Chip) {
   if (!m.isConnected) c.button.insertBefore(m, c.button.firstChild);
 }
 
+/** What the user has to type before anything can be judged; null when every size is known. Only Firefox can lack the RAM's. */
+function missingSize(mem: MemoryPicture): string | null {
+  const parts = [...(mem.ramTotalMib == null ? ["your computer's RAM size"] : []), ...(mem.kind === "vram" && mem.vramUnknown ? ["your GPU's VRAM size"] : [])];
+  return parts.length ? `Enter ${parts.join(" and ")} in the LlamaToaster popup` : null;
+}
+
 function reevaluate() {
   if (!page) return;
   const mem = memNow();
   const budget = deviceBudget(mem, settings, page.inUseAtStartMib, page.ramInUseAtStartMib);
+  const missing = missingSize(mem);
   for (const c of page.chips) {
     if (c.facts) {
-      c.answer = mem.vramUnknown ? null : evaluateFit(c.facts, mem, settings, budget);
+      c.answer = missing ? null : evaluateFit(c.facts, mem, settings, budget);
       c.state = c.answer ? "done" : "error";
-      c.error = c.answer ? null : "Enter your GPU's VRAM size in the LlamaToaster popup";
+      c.error = missing;
     }
     renderChip(c);
   }
@@ -487,6 +494,8 @@ function renderMarginNotice(p: PageState, info: ModelInfo) {
   }
   // A card with no worker reading its free VRAM: the whole card is counted as free.
   const vramBlind = mem.kind === "vram" && !mem.measured && !settings.cpuOnly;
+  // Firefox without the helper: the RAM size is typed, how much of it is free is not known.
+  const ramBlind = ram.totalMib == null;
   // Unified memory is one pool: just "memory". Otherwise name what has no margin ("RAM/VRAM").
   const what = mem.kind === "unified" ? "memory" : ["RAM", "VRAM"].filter((x) => noMargin.includes(x)).join("/");
   const w = info.warn;
@@ -506,11 +515,13 @@ function renderMarginNotice(p: PageState, info: ModelInfo) {
     icon = HF_ICON_WARN;
     text = "Only part of the memory used for the fit calculation is free right now. A model marked as fitting may still fail to load.";
     hint = "Close other apps, or raise the margin in the LlamaToaster extension.";
-  } else if (vramBlind) {
+  } else if (vramBlind || ramBlind) {
     level = "lt-yellow";
     icon = HF_ICON_WARN;
-    text = "LlamaToaster can't read the free VRAM, so it counts the whole card as free. A model marked as fitting may still fail to load.";
-    hint = "Install the optional local helper (see the popup) to read free VRAM.";
+    text = ramBlind
+      ? "LlamaToaster can't read the free memory, so it counts all of it as free. A model marked as fitting may still fail to load."
+      : "LlamaToaster can't read the free VRAM, so it counts the whole card as free. A model marked as fitting may still fail to load.";
+    hint = `Install the optional local helper (see the popup) to read free ${ramBlind ? "memory" : "VRAM"}.`;
   } else {
     level = "lt-green";
     icon = HF_ICON_CHECK;
