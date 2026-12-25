@@ -273,6 +273,26 @@ input[type=range]::-webkit-slider-thumb {
   cursor: grab;
 }
 input[type=range]:active::-webkit-slider-thumb { cursor: grabbing; }
+/* The same slot and lever in Firefox, which has its own names for them (a rule listing both would be dropped by each browser). */
+input[type=range]::-moz-range-track {
+  box-sizing: border-box; height: 10px;
+  border: 1px solid var(--slot-border);
+  border-radius: 5px;
+  background:
+    var(--slot-coil) 0 0 / calc(11px + (100% - 22px) * var(--frac)) 100% no-repeat,
+    var(--slot-bg);
+  box-shadow: var(--slot-shadow);
+}
+input[type=range]::-moz-range-thumb {
+  box-sizing: border-box; width: 22px; height: 20px;
+  border: 1px solid var(--knob-border); border-radius: 5px;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1px), var(--knob-groove) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)),
+    var(--knob-bg);
+  box-shadow: var(--knob-shadow);
+  cursor: grab;
+}
+input[type=range]:active::-moz-range-thumb { cursor: grabbing; }
 .ticks { position: relative; height: 15px; font-size: 11px; color: var(--muted); }
 .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 #ticks span::before { content: ""; position: absolute; left: 50%; top: -6px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--scale-dot); }
@@ -331,6 +351,15 @@ footer { padding: 10px 16px 14px; font-size: 12px; color: var(--muted); }
 
 /* In the side panel the page fills the panel's width. */
 body.panel { width: auto; min-height: 100vh; }
+/* Firefox's sidebar opens about 340px wide and can go narrower: the header gives way before its button does. */
+header .dock { white-space: nowrap; flex: none; }
+@media (max-width: 360px) {
+  body.panel header { gap: 6px; padding: 12px; }
+  body.panel header .brand { gap: 6px; }
+  body.panel header .brand > img { width: 36px; height: 36px; margin-top: 0; }
+  body.panel header h1.wordmark img { height: 22px; }
+}
+@media (max-width: 310px) { body.panel header h1.wordmark { display: none; } }
 /* The side panel is often shorter than its content (a 1536x864 laptop shows about 730px of it),
    so it scrolls. A slim scrollbar in the theme's colours keeps the strip beside it narrow. */
 html { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }

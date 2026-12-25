@@ -192,6 +192,25 @@
   box-shadow: var(--lt-knob-shadow);
   cursor: grab;
 }
+/* The same in Firefox, which has its own names for the two parts (a rule listing both would be dropped by each browser). */
+.lt-range::-moz-range-track {
+  box-sizing: border-box; height: 10px; border: 1px solid var(--lt-slot-border); border-radius: 5px;
+  background:
+    var(--lt-slot-coil) 0 0 / calc(11px + (100% - 22px) * var(--frac)) 100% no-repeat,
+    var(--lt-slot-bg);
+  box-shadow: var(--lt-slot-shadow);
+  transition: filter 0.35s ease-out, opacity 0.35s ease-out;
+}
+.lt-range::-moz-range-thumb {
+  box-sizing: border-box; width: 22px; height: 20px;
+  border: 1px solid var(--lt-knob-border); border-radius: 5px;
+  background: linear-gradient(90deg, transparent calc(50% - 1px), var(--lt-knob-groove) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--lt-knob-bg);
+  box-shadow: var(--lt-knob-shadow);
+  cursor: grab;
+  transition: filter 0.35s ease-out, opacity 0.35s ease-out;
+}
+.lt-range:disabled::-moz-range-track { filter: grayscale(1); opacity: 0.6; }
+.lt-range:disabled::-moz-range-thumb { filter: grayscale(1); opacity: 0.6; cursor: default; }
 .lt-ticks { position: relative; height: 15px; font-size: 11px; color: var(--lt-ink-2); }
 .lt-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 /* A dot under each label marks the scale, lit up to the chosen context (paintSlider). */

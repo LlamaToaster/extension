@@ -5,7 +5,7 @@ import { escapeHtml, setHtml } from "./trustedHtml";
 import { mergeApps } from "./appNames";
 import { keepAppsFrom, primaryGpu, ramLabel, type HelperApp, type HelperGpu, type HelperMemory, type HelperRam, type HelperResult } from "./helper";
 import { detectGpu, givenRamMib, memoryPicture, readCpu, readRam, type MemoryPicture, type RamSize } from "./hardware";
-import { isFirefox } from "./platform";
+import { isFirefox, sidebarAction } from "./platform";
 import { drawWhatIf, whatIfModel, wireWhatIfTrack, type WhatIfModel } from "./whatIfSlider";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type MarginMode, type Settings } from "./settings";
 import { gradeSvg } from "../shared/breadMarks";
@@ -561,8 +561,8 @@ function setFill(slider: HTMLInputElement) {
 
 function renderDock() {
   const b = $("dock");
-  b.textContent = inPanel ? "Hide sidebar" : "Side panel";
-  b.title = inPanel ? "Close the side panel; the toolbar button opens LlamaToaster as a popup again" : "Open in Chrome's side panel: it stays open next to the page instead of covering it";
+  b.textContent = inPanel ? "Hide sidebar" : firefox ? "Sidebar" : "Side panel";
+  b.title = inPanel ? "Close the side panel; the toolbar button opens LlamaToaster as a popup again" : `Open in ${firefox ? "Firefox's sidebar" : "Chrome's side panel"}: it stays open next to the page instead of covering it`;
 }
 
 // The theme button flips night <-> day; its icon shows the theme it switches to.
@@ -743,6 +743,14 @@ async function main() {
   // Side panel: open it from the popup's click (it needs the user gesture,
   // so no await before it); the background makes the toolbar button follow.
   $("dock").addEventListener("click", () => {
+    const sidebar = sidebarAction();
+    if (sidebar) {
+      // Firefox closes this page (popup or sidebar) as soon as the sidebar opens or closes, before a
+      // setting could be saved from here: the background saves it.
+      void chrome.runtime.sendMessage({ type: "dock", on: !inPanel });
+      (inPanel ? sidebar.close() : sidebar.open()).then(() => window.close()).catch((err) => console.warn("LlamaToaster: could not move the sidebar", err));
+      return;
+    }
     if (inPanel) {
       void save({ sidePanel: false }, true).then(() => window.close());
       return;
