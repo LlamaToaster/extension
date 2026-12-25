@@ -34,7 +34,7 @@ export function shardNames(file: string): string[] {
 export type ChipTag = Pick<AuxTag, "label" | "tooltip">;
 export const TABLE_TAG: ChipTag = {
   label: "N-GRAM",
-  tooltip: "N-gram table, not a model.",
+  tooltip: "N-gram table: a shared part of this repo's models, not a model itself.",
 };
 
 const TABLE_NAME = /(?:^|[-_./])(?:n-?gram|engram|ple)(?:[-_./]|$)/i;
