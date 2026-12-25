@@ -64,7 +64,7 @@ function partKind(h: HeaderFacts): NotModelKind | null {
   for (let i = 0; i < own; i++) if (!inFile.has(i)) missing = true;
   const start = names.some((n) => n.startsWith("token_embd."));
   const end = names.some((n) => /(?:^|\.)output_norm\./.test(n));
-  return missing && !(start && end) ? "part" : null;
+  return missing && (inFile.size === 0 || !(start && end)) ? "part" : null;
 }
 
 /** Null for a model (or anything this can't tell from one). */

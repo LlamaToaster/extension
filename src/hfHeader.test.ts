@@ -99,6 +99,8 @@ describe("notModelKind", () => {
     // Slices of the network with one of its ends.
     expect(notModelKind(h({ tensors: [embd, b0] }))).toBe("part");
     expect(notModelKind(h({ tensors: [h({}).tensors[2], t("output_norm.weight", 8)] }))).toBe("part");
+    // Both ends and not one block between them.
+    expect(notModelKind(h({ tensors: [embd, t("output_norm.weight", 8)] }))).toBe("part");
     // Another engine's names: no telling.
     expect(notModelKind(h({ architecture: "acestep-dit", type: null, tensors: [t("layers.0.self_attn.q_proj.weight", 8, 8)] }))).toBeNull();
   });
