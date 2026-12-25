@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="store/media/logo.png" alt="LlamaToaster" width="280">
+  <a href="https://chromewebstore.google.com/detail/llamatoaster/lmgiomdgkifkclhigbnagcafibbegjmg"><img src="store/media/readme-header.png" alt="The LlamaToaster popup: fit check mode and context size" width="560"></a>
 </p>
 
 <p align="center">
