@@ -7,8 +7,8 @@
 // way the extension can (chrome.system.*), so RAM and VRAM are typed in; the
 // GPU name is detected from WebGL and looked up in the same table.
 
-import { modelParts } from "../src/fileMap";
-import { readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
+import { modelParts, TABLE_TAG } from "../src/fileMap";
+import { HeaderError, readModelFacts, shownError, type ModelFacts } from "../src/hfHeader";
 import { transformerLayers } from "../src/layers";
 import { evaluateFit, memoryScale, deviceBudget } from "../src/fit";
 import { detectGpu, looksUnified, memoryPicture, type MemoryPicture } from "../src/hardware";
@@ -128,6 +128,8 @@ function machine(s: Settings = settings()): MemoryPicture {
 interface ChipFit {
   facts?: ModelFacts;
   error?: string;
+  /** The header holds only lookup tables: an n-gram table, not a model. */
+  table?: boolean;
 }
 
 let pages: HfSearchPage[] = [];
@@ -307,7 +309,7 @@ async function readRepoHeaders(repo: string) {
       try {
         chipFits.set(key, { facts: await readModelFacts(repo, chip.file, { parts: modelParts(chip.file, listing) }) });
       } catch (err) {
-        chipFits.set(key, { error: shownError(err) });
+        chipFits.set(key, err instanceof HeaderError && err.reason === "table" ? { table: true } : { error: shownError(err) });
       }
       if (expandedRepo === repo) renderRepos();
     }
@@ -396,6 +398,9 @@ function renderRepoBody(repo: string): HTMLElement {
     return body;
   }
   const tiers = groupHfFilesByTier(files);
+  for (const chip of tiers.flatMap((t) => t.chips)) {
+    if (chipFits.get(fitKey(repo, chip.file))?.table) Object.assign(chip, { kind: "aux", aux: TABLE_TAG });
+  }
   const quants = tiers.flatMap((t) => t.chips).filter((c) => c.kind === "quant");
   const read = quants.filter((c) => chipFits.has(fitKey(repo, c.file))).length;
   const first = quants.map((c) => chipFits.get(fitKey(repo, c.file))?.facts).find(Boolean);

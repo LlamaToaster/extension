@@ -17,7 +17,7 @@ import type { ModelFacts } from "./hfHeader";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
-import { mapChipFiles, mapChipsBySize, modelParts, type ChipTag } from "./fileMap";
+import { mapChipFiles, mapChipsBySize, modelParts, TABLE_TAG, type ChipTag } from "./fileMap";
 import { HF_AUX_LABELS } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
@@ -371,7 +371,7 @@ function updateBar() {
     title = "Reading each quant's header from Hugging Face (only the header, a few MB)";
   } else if (p.chips.length > 0 && total === 0) {
     text = "No standalone model in these files: nothing to check.";
-    title = "Every file here is an MTP head or a DFlash, DSpark or EAGLE3 draft model: it runs next to a model, not on its own.";
+    title = "Every file here is an MTP head, a DFlash, DSpark or EAGLE3 draft model, or an n-gram table: it runs next to a model, not on its own.";
   } else if (p.ready && p.armed) {
     const failed = p.chips.every((c) => c.state === "error" || c.state === "skipped");
     const limited = p.chips.find((c) => c.state === "error" && isRateLimitMessage(c.error))?.error;
@@ -695,9 +695,16 @@ async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false)
     return;
   }
   try {
-    const res = await ask<{ facts: ModelFacts | null }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
+    const res = await ask<{ facts: ModelFacts | null; table?: boolean }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
       c.progress = `${(prog.fetchedBytes / 1048576).toFixed(0)} MB${prog.shards > 1 ? ` · part ${prog.shard}/${prog.shards}` : ""}`;
     });
+    if (res.table) {
+      // The header says so, whatever the file is called (hfHeader.ts onlyLookupTables).
+      c.state = "skipped";
+      badgeChip(c, TABLE_TAG);
+      renderChip(c);
+      return;
+    }
     if (!res.facts) return; // cache miss in cache-only mode
     c.facts = res.facts;
     c.error = null;
