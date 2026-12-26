@@ -90,7 +90,7 @@ async function listRepo(repo: string): Promise<{ sha: string | null; files: Repo
 
 type Req =
   | { type: "list"; id: number; repo: string }
-  | { type: "facts"; id: number; repo: string; file: string; parts?: string[]; sha: string | null; force?: boolean; cacheOnly?: boolean }
+  | { type: "facts"; id: number; repo: string; file: string; parts?: string[]; sha: string | null; force?: boolean; cacheOnly?: boolean; long?: boolean }
   | { type: "hasCached"; id: number; repo: string }
   | { type: "ram"; id: number };
 
@@ -151,6 +151,7 @@ chrome.runtime.onConnect.addListener((port) => {
         const facts = await readModelFacts(req.repo, req.file, {
           revision: req.sha ?? "main",
           parts: req.parts,
+          long: req.long,
           onProgress: (p) => send({ id: req.id, progress: p }),
         }).catch((err) => {
           if (err instanceof HeaderError && err.kind) {

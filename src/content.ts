@@ -13,7 +13,7 @@ import { detectGpu, memoryPicture, type MemoryPicture, type RamReading, type Sav
 import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore } from "./vramMemory";
 import { hfRamMib, hfVramMib, pageHardware } from "./hfProfile";
 import { isFirefox } from "./platform";
-import type { ModelFacts } from "./hfHeader";
+import type { HeaderError, ModelFacts } from "./hfHeader";
 import type { NotModelKind } from "./headerKind";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
@@ -41,13 +41,13 @@ const waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) 
 function getPort(): chrome.runtime.Port {
   if (port) return port;
   port = chrome.runtime.connect({ name: "lt" });
-  port.onMessage.addListener((msg: { id: number; ok?: boolean; result?: unknown; error?: string; progress?: unknown }) => {
+  port.onMessage.addListener((msg: { id: number; ok?: boolean; result?: unknown; error?: string; reason?: HeaderError["reason"]; progress?: unknown }) => {
     const w = waiting.get(msg.id);
     if (!w) return;
     if (msg.progress) return w.progress?.(msg.progress);
     waiting.delete(msg.id);
     if (msg.ok) w.resolve(msg.result);
-    else w.reject(new Error(msg.error ?? "failed"));
+    else w.reject(Object.assign(new Error(msg.error ?? "failed"), { reason: msg.reason }));
   });
   port.onDisconnect.addListener(() => {
     port = null;
@@ -119,6 +119,8 @@ interface Chip {
   facts: ModelFacts | null;
   answer: FitAnswer | null;
   error: string | null;
+  /** The header is far longer than usual: a click on the chip reads it. */
+  longHeader?: boolean;
   progress: string | null;
 }
 
@@ -275,13 +277,18 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip();
 
 function renderChip(c: Chip) {
   const m = c.mark;
-  if (!page?.ready || c.state === "idle" || c.state === "pending" || c.state === "skipped") {
+  const readingLong = c.state === "pending" && !!c.longHeader;
+  if (!page?.ready || c.state === "idle" || (c.state === "pending" && !readingLong) || c.state === "skipped") {
     m.remove();
     if (!c.button.querySelector(".lt-badge")) c.button.onfocus = c.button.onblur = null;
     return;
   }
   m.className = "lt-mark";
-  if (c.state === "error") {
+  if (readingLong) {
+    m.textContent = "⏳";
+    m.dataset.tip = "Reading the header…";
+    tipAnswers.delete(m);
+  } else if (c.state === "error") {
     m.textContent = "⚠️";
     m.dataset.tip = c.error ?? "Could not read this file";
     tipAnswers.delete(m);
@@ -297,7 +304,7 @@ function renderChip(c: Chip) {
   // The bread mark is a picture: say its verdict to screen readers (it joins the chip's name),
   // and show the same tip when the chip gets keyboard focus, not only on hover.
   m.setAttribute("role", "img");
-  m.setAttribute("aria-label", c.state === "error" ? `LlamaToaster: ${m.dataset.tip}` : `LlamaToaster: ${c.answer ? tipText(c.answer, false) : ""}`);
+  m.setAttribute("aria-label", c.state === "error" || readingLong ? `LlamaToaster: ${m.dataset.tip}` : `LlamaToaster: ${c.answer ? tipText(c.answer, false) : ""}`);
   c.button.onfocus = () => { if (c.button.matches(":focus-visible")) showTip(m); };
   c.button.onblur = hideTip;
   if (!m.isConnected) c.button.insertBefore(m, c.button.firstChild);
@@ -711,7 +718,21 @@ async function mapChips(p: PageState): Promise<boolean> {
   return true;
 }
 
-async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false) {
+/** A chip with a very long header: the click reads it, and only then the chip
+ * opens Hugging Face's own panel again. */
+async function readLongHeader(e: MouseEvent, p: PageState, c: Chip) {
+  if (page !== p || !c.longHeader) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (p.running || c.state === "pending") return;
+  c.state = "pending";
+  hideTip();
+  renderChip(c);
+  await runChip(p, c, false, false, true);
+  if (page === p) reevaluate();
+}
+
+async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false, long = false) {
   if (c.state === "skipped") return;
   if (!c.file) {
     c.state = "error";
@@ -719,9 +740,10 @@ async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false)
     return;
   }
   try {
-    const res = await ask<{ facts: ModelFacts | null; kind?: NotModelKind }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
+    const res = await ask<{ facts: ModelFacts | null; kind?: NotModelKind }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly, long }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
       c.progress = `${(prog.fetchedBytes / 1048576).toFixed(0)} MB${prog.shards > 1 ? ` · part ${prog.shard}/${prog.shards}` : ""}`;
     });
+    c.longHeader = false;
     if (res.kind) {
       // The header says so, whatever the file is called (headerKind.ts).
       c.state = "skipped";
@@ -735,6 +757,7 @@ async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false)
   } catch (err) {
     c.state = "error";
     c.error = err instanceof Error ? err.message : String(err);
+    c.longHeader = (err as { reason?: string }).reason === "too_large";
   }
 }
 
@@ -876,6 +899,9 @@ function scan() {
   for (const b of buttons) {
     if (page.chips.some((c) => c.button === b)) continue;
     const chip: Chip = { label: chipLabel(b), gb: chipGb(b), button: b, mark: document.createElement("span"), file: null, state: "idle", facts: null, answer: null, error: null, progress: null };
+    const p = page;
+    // Capture: before Hugging Face's own handler, which opens the file's panel.
+    b.addEventListener("click", (e) => void readLongHeader(e, p, chip), true);
     page.chips.push(chip);
     added = true;
   }
