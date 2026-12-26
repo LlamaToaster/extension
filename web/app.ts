@@ -131,6 +131,8 @@ interface ChipFit {
   error?: string;
   /** Not a model by itself, says the header (headerKind.ts). */
   kind?: NotModelKind;
+  /** The header is far longer than usual: a click on the mark reads it. */
+  long?: boolean;
 }
 
 let pages: HfSearchPage[] = [];
@@ -296,6 +298,27 @@ async function toggleRepo(repo: string) {
   void readRepoHeaders(repo);
 }
 
+/** The header facts of one quant, or why there are none. */
+async function readChip(repo: string, chip: HfQuantChip, listing: { path: string; size: number | null }[], long = false): Promise<ChipFit> {
+  try {
+    return { facts: await readModelFacts(repo, chip.file, { parts: modelParts(chip.file, listing), long }) };
+  } catch (err) {
+    if (err instanceof HeaderError && err.kind) return { kind: err.kind };
+    return { error: shownError(err), long: err instanceof HeaderError && err.reason === "too_large" };
+  }
+}
+
+/** Reads the very long header the user clicked on. */
+async function readLongHeader(repo: string, chip: HfQuantChip) {
+  const files = filesByRepo.get(repo);
+  if (!Array.isArray(files)) return;
+  const key = fitKey(repo, chip.file);
+  chipFits.delete(key);
+  renderRepos();
+  chipFits.set(key, await readChip(repo, chip, files.map((f) => ({ path: f.path, size: f.size_bytes })), true));
+  if (expandedRepo === repo) renderRepos();
+}
+
 /** Reads each quant's header (about 6 MB, never the weights), four at a time. */
 async function readRepoHeaders(repo: string) {
   const files = filesByRepo.get(repo);
@@ -306,12 +329,7 @@ async function readRepoHeaders(repo: string) {
     for (;;) {
       const chip = queue.shift();
       if (!chip) return;
-      const key = fitKey(repo, chip.file);
-      try {
-        chipFits.set(key, { facts: await readModelFacts(repo, chip.file, { parts: modelParts(chip.file, listing) }) });
-      } catch (err) {
-        chipFits.set(key, err instanceof HeaderError && err.kind ? { kind: err.kind } : { error: shownError(err) });
-      }
+      chipFits.set(fitKey(repo, chip.file), await readChip(repo, chip, listing));
       if (expandedRepo === repo) renderRepos();
     }
   };
@@ -344,7 +362,7 @@ function uncheckedMark(): string {
 function chipFit(repo: string, chip: HfQuantChip): FitView {
   const f = chipFits.get(fitKey(repo, chip.file));
   if (!f) return { mark: uncheckedMark(), headline: "Reading the header…", lines: [] };
-  if (f.error || !f.facts) return { mark: uncheckedMark(), headline: f.error ?? "Unreadable header", lines: [] };
+  if (f.error || !f.facts) return { mark: f.long ? "⚠️" : uncheckedMark(), headline: f.error ?? "Unreadable header", lines: [] };
   const mem = machine();
   if (mem.vramUnknown) return { mark: uncheckedMark(), headline: "Type the VRAM size to check this", lines: [], facts: f.facts };
   const s = settings();
@@ -369,6 +387,11 @@ function renderChip(repo: string, chip: HfQuantChip): HTMLElement {
     mark.setAttribute("aria-label", `${chip.label}: ${fit.headline}`);
     setHtml(mark, fit.mark);
     mark.addEventListener("click", () => {
+      if (chipFits.get(fitKey(repo, chip.file))?.long) {
+        openChip.set(repo, chip.file);
+        void readLongHeader(repo, chip);
+        return;
+      }
       openChip.set(repo, openChip.get(repo) === chip.file ? "" : chip.file);
       renderRepos();
     });

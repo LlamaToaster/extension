@@ -64,6 +64,47 @@ describe("readModelFacts", () => {
     await expect(readModelFacts("a/b", "m-engram-MXFP8-00001-of-00002.gguf")).rejects.toMatchObject({ reason: "not_model", kind: "table" });
   });
 
+  describe("a header with a file embedded in it", () => {
+    // [magic, version, 1 tensor, 3 keys]: architecture, an 80 MB array, block_count, then the tensor.
+    const u32 = (n: number) => [...new Uint8Array(new Uint32Array([n]).buffer)];
+    const u64 = (n: number) => [...new Uint8Array(new BigUint64Array([BigInt(n)]).buffer)];
+    const str = (s: string) => [...u64(s.length), ...new TextEncoder().encode(s)];
+    const long = 80_000_000;
+    const before = [...u32(0x46554747), ...u32(3), ...u64(1), ...u64(3), ...str("general.architecture"), ...u32(8), ...str("llama"), ...str("app.files"), ...u32(9), ...u32(0), ...u64(long)];
+    const after = [...str("llama.block_count"), ...u32(4), ...u32(1), ...str("engram.0.tables"), ...u32(2), ...u64(64), ...u64(40_000_000), ...u32(0), ...u64(0)];
+    const serve = (size: number) => {
+      const asked: [number, number][] = [];
+      vi.stubGlobal("fetch", async (_: string, init: { headers: { range: string } }) => {
+        const [from, to] = init.headers.range.slice(6).split("-").map(Number);
+        const body = new Uint8Array(Math.max(0, Math.min(to + 1, size) - from));
+        for (const [at, part] of [[0, before], [before.length + long, after]] as [number, number[]][]) {
+          for (let i = Math.max(0, from - at); i < part.length && at + i - from < body.length; i++) body[at + i - from] = part[i];
+        }
+        asked.push([from, to]);
+        return new Response(body, { status: 206, headers: { "content-range": `bytes ${from}-${to}/${size}` } });
+      });
+      return asked;
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("says so after the first request, and waits for a click", async () => {
+      const asked = serve(3e9);
+      await expect(readModelFacts("a/b", "m.gguf")).rejects.toMatchObject({ reason: "too_large", message: expect.stringContaining("over 80 MB") });
+      expect(asked).toHaveLength(1);
+    });
+
+    it("jumps over the embedded file when asked to read it", async () => {
+      const asked = serve(3e9);
+      await expect(readModelFacts("a/b", "m.gguf", { long: true })).rejects.toMatchObject({ reason: "not_model", kind: "table" });
+      expect(asked.map(([from]) => from)).toEqual([0, before.length + long]);
+    });
+
+    it("a value longer than the file is a broken file", async () => {
+      serve(1e6);
+      await expect(readModelFacts("a/b", "m.gguf")).rejects.toMatchObject({ reason: "not_gguf" });
+    });
+  });
+
   it("reads a file with hundreds of thousands of tensors", async () => {
     const body = gguf([t("engram.0.tables", 64, 40000000), ...Array.from({ length: 150_000 }, (_, i) => t(`h${i}`, 1))]);
     vi.stubGlobal("fetch", async () => new Response(body, { status: 206, headers: { "content-range": `bytes 0-${body.length - 1}/${body.length}` } }));

@@ -25,6 +25,10 @@ const LATER_PART_CHUNK_BYTES = 256 * 1024;
 const CHUNK_TIMEOUT_MS = 90_000;
 // Same ceiling the worker uses (worker/src/headerFit.ts HEADER_MAX_BYTES).
 const HEADER_MAX_BYTES = 64 * 1024 * 1024;
+// A metadata value longer than this is jumped over, not downloaded: files
+// embedded in the header (a 74 MB draft table, a 755 MB voice pack). The
+// vocabulary's own number arrays are about 1 MB.
+const SKIP_VALUE_BYTES = 16 * 1024 * 1024;
 
 export interface ModelFacts {
   repo: string;
@@ -87,12 +91,21 @@ interface TensorWalk {
   tensors: { name: string; offset: number; rows: number; dims: number[] }[];
 }
 
-/** Walks the header in `buf`; "more" when the buffer ends inside it. */
-function walkHeader(buf: Uint8Array): TensorWalk | "more" | null {
+/** A long value the buffer does not hold: its key starts at `from`, the next key at `to`. */
+interface LongValue {
+  from: number;
+  to: number;
+}
+
+/** Walks the header in `buf`; "more" when the buffer ends inside it, a
+ * LongValue when what is missing is one long value, null when it can't be a
+ * GGUF's header: a length in it runs past the file's `size`. */
+function walkHeader(buf: Uint8Array, size: number): TensorWalk | LongValue | "more" | null {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const utf8 = new TextDecoder();
   let o = 0;
   const need = (n: number) => {
+    if (o + n > size) throw new RangeError("past the end of the file");
     if (o + n > buf.length) throw new NeedMore();
   };
   const u32 = () => {
@@ -131,8 +144,21 @@ function walkHeader(buf: Uint8Array): TensorWalk | "more" | null {
     let type: string | null = null;
     const counts = new Map<string, number>();
     for (let i = 0; i < nKv; i++) {
+      const from = o;
       const key = str();
       const t = u32();
+      // Where the value ends, when its length is written before it.
+      const start = o;
+      let to = 0;
+      if (t === 8) to = u64() + o;
+      else if (t === 9) {
+        const sz = GGUF_TYPE_SIZE[u32()];
+        const n = u64();
+        if (sz != null) to = o + sz * n;
+      }
+      if (to > size) return null;
+      if (to > buf.length && to - start > SKIP_VALUE_BYTES) return { from, to };
+      o = start;
       if (t === 8) {
         const v = str();
         if (key === "general.architecture") architecture = v;
@@ -183,11 +209,18 @@ interface ShardHeader {
   walk: TensorWalk;
   size: number;
   fetched: number;
+  /** Bytes of long values left out of `bytes`. */
+  skipped: number;
 }
 
-/** Range-reads one shard until its header ends: `firstChunk` bytes, then 2 MiB steps. */
-async function fetchShardHeader(url: string, firstChunk: number, onBytes: (n: number) => void, signal?: AbortSignal): Promise<ShardHeader> {
+const tooLarge = (bytes: number) => new HeaderError(`This file's header is over ${Math.floor(bytes / 1e6)} MB, far more than usual. Click to read it.`, "too_large");
+
+/** Range-reads one shard until its header ends: `firstChunk` bytes, then 2 MiB
+ * steps, past any long value. A header over HEADER_MAX_BYTES is read only when
+ * the user asked for it (`long`). */
+async function fetchShardHeader(url: string, firstChunk: number, onBytes: (n: number) => void, signal?: AbortSignal, long = false): Promise<ShardHeader> {
   let held = new Uint8Array(0);
+  let skipped = 0;
   let size = NaN;
   let fetched = 0;
   // Hugging Face redirects /resolve/ to its CDN (us.aws.cdn.hf.co), and the
@@ -197,7 +230,7 @@ async function fetchShardHeader(url: string, firstChunk: number, onBytes: (n: nu
   // repo) is retried with the user's Hugging Face session.
   let credentials: RequestCredentials = "omit";
   for (;;) {
-    const start = held.length;
+    const start = held.length + skipped;
     const end = start + (start === 0 ? firstChunk : CHUNK_BYTES) - 1;
     // A request that stalls without failing would hold the whole check; give each chunk its own deadline.
     const ctl = new AbortController();
@@ -243,14 +276,24 @@ async function fetchShardHeader(url: string, firstChunk: number, onBytes: (n: nu
     next.set(held, 0);
     next.set(body, held.length);
     held = next;
-    const walk = walkHeader(held);
-    if (walk === null) throw new HeaderError("Not a GGUF this reader can walk", "not_gguf");
+    let walk = walkHeader(held, Number.isFinite(size) ? size - skipped : Infinity);
+    if (walk && walk !== "more" && "to" in walk) {
+      const end = walk.to + skipped;
+      if (end > HEADER_MAX_BYTES && !long) throw tooLarge(end);
+      // The value is cut out, with its key: one key fewer in the count at byte 16.
+      skipped += walk.to - walk.from;
+      held = held.slice(0, walk.from);
+      const count = new DataView(held.buffer);
+      count.setBigUint64(16, count.getBigUint64(16, true) - 1n, true);
+      walk = "more";
+    }
+    if (walk === null) throw new HeaderError("Not a GGUF, or a broken one: its header can't be read", "not_gguf");
     if (walk !== "more") {
       if (!Number.isFinite(size)) throw new HeaderError("No file size in the response", "http");
-      return { bytes: held, walk, size, fetched };
+      return { bytes: held, walk: { ...walk, headerEnd: walk.headerEnd + skipped }, size, fetched, skipped };
     }
-    if (body.length === 0 || (Number.isFinite(size) && held.length >= size)) throw new HeaderError("File ends inside its own header", "not_gguf");
-    if (held.length >= HEADER_MAX_BYTES) throw new HeaderError(`Header is over ${HEADER_MAX_BYTES >> 20} MiB`, "too_large");
+    if (body.length === 0 || (Number.isFinite(size) && held.length + skipped >= size)) throw new HeaderError("File ends inside its own header", "not_gguf");
+    if (held.length >= HEADER_MAX_BYTES) throw long ? new HeaderError("Header is too long to read", "unsupported") : tooLarge(HEADER_MAX_BYTES);
   }
 }
 
@@ -263,7 +306,7 @@ export interface FactsProgress {
 export async function readModelFacts(
   repo: string,
   file: string,
-  opts: { revision?: string; /** The model's files when they are not simply its shards (fileMap.ts modelParts). */ parts?: string[]; onProgress?: (p: FactsProgress) => void; signal?: AbortSignal } = {}
+  opts: { revision?: string; /** The model's files when they are not simply its shards (fileMap.ts modelParts). */ parts?: string[]; onProgress?: (p: FactsProgress) => void; signal?: AbortSignal; /** Read a header over HEADER_MAX_BYTES too. */ long?: boolean } = {}
 ): Promise<ModelFacts> {
   const shards = opts.parts ?? shardNames(file);
   let fetched = 0;
@@ -281,7 +324,8 @@ export async function readModelFacts(
         fetched += n;
         opts.onProgress?.({ shard: i + 1, shards: shards.length, fetchedBytes: fetched });
       },
-      opts.signal
+      opts.signal,
+      opts.long
     );
     if (i === 0) first = h;
     totalBytes += h.size;
@@ -305,7 +349,8 @@ export async function readModelFacts(
   const bytes = first.bytes;
   const info = await parseGgufInfo(
     {
-      size: async () => first!.size,
+      // As if the long values were never in the file: offsets in it count from the header's end.
+      size: async () => first!.size - first!.skipped,
       read: async (into, length) => {
         if (pos >= bytes.length) return 0;
         const n = Math.min(length, bytes.length - pos);
