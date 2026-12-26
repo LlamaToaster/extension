@@ -22,7 +22,8 @@ export interface HeaderFacts {
 
 // More rows than any vocabulary has (the largest are a few hundred thousand
 // tokens): only an n-gram hash table is this long. The published ones have
-// 40 to 770 million rows.
+// 40 to 770 million rows. A row holds several numbers: some converters write
+// a network's matrix as one long row ([39321600, 1] in SeedVR2).
 const NGRAM_ROWS_MIN = 2 ** 21;
 // What may lie beside a table: hash primes, offsets, a token map (129 280 entries).
 const TABLE_HELPER_MAX = 2 ** 20;
@@ -34,7 +35,7 @@ const NETWORK_TENSOR = /^(?:blk\.|output|(?:model\.)?(?:language_model\.)?layers
  * Judged by the tensors alone: some tables say general.type "model" and carry
  * its block_count, and the tensor's name differs by converter. */
 export function onlyLookupTables(tensors: { name: string; dims: number[] }[]): boolean {
-  const isTable = (t: { name: string; dims: number[] }) => rowTableKind(t.name, undefined, undefined) != null || (t.dims.length > 1 && Math.max(...t.dims) > NGRAM_ROWS_MIN);
+  const isTable = (t: { name: string; dims: number[] }) => rowTableKind(t.name, undefined, undefined) != null || (t.dims.filter((d) => d > 1).length > 1 && Math.max(...t.dims) > NGRAM_ROWS_MIN);
   const besideTable = (t: { name: string; dims: number[] }) => t.name.startsWith("token_embd.") || (!NETWORK_TENSOR.test(t.name) && t.dims.reduce((n, d) => n * d, 1) <= TABLE_HELPER_MAX);
   return tensors.some(isTable) && tensors.every((t) => isTable(t) || besideTable(t));
 }
@@ -42,6 +43,9 @@ export function onlyLookupTables(tensors: { name: string; dims: number[] }[]): b
 const MTP_TENSOR = /^mtp\.|\.nextn\.|(?:^|\.)eh_proj\./;
 // What a head kept in its own file borrows from the model.
 const HEAD_HELPER = /^(?:token_embd|output|output_norm|rope_freqs)\./;
+
+// What else a part with no blocks may hold: other embeddings, the output's own tensors.
+const EMBEDDING = /^(?:token_embd_norm|token_types|position_embd|per_layer_\w+|output_\w+)\./;
 
 /** The part of a network the file holds when it is not the whole of it: null
  * for a whole model, and for anything this can't tell from one. */
@@ -66,6 +70,8 @@ function partKind(h: HeaderFacts): NotModelKind | null {
   if (own == null || own <= 0 || !(inFile.size > 0 || names.some((n) => n.startsWith("token_embd.")))) return null;
   // token_embd, but the blocks under another name ("layers.0.…").
   if (inFile.size === 0 && names.some((n) => /(?:^|\.)\d+\./.test(n))) return null;
+  // Or one set of weights every layer uses, under the architecture's own name (bdh.encoder).
+  if (inFile.size === 0 && !names.every((n) => HEAD_HELPER.test(n) || EMBEDDING.test(n))) return null;
   // One block shared by every layer (ALBERT, in Kokoro), or a static embedding
   // model: a table and nothing else.
   if (names.some((n) => n.startsWith("token_embd.")) && (inFile.size === 0 ? own === 1 : inFile.size === 1 && inFile.has(0))) return null;
