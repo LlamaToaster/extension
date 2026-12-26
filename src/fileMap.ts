@@ -1,20 +1,30 @@
 // Which GGUF file each of Hugging Face's quant chips stands for.
 
-import { auxKind, auxTags, type AuxTag } from "../shared/hfAuxFiles";
+import { auxKind, auxTags, HF_AUX_KINDS, type AuxTag } from "../shared/hfAuxFiles";
+import type { NotModelKind } from "./headerKind";
 
 function stem(path: string): string {
   const base = path.split("/").pop() ?? path;
   return base.replace(/-\d{5}-of-\d{5}\.gguf$/i, "").replace(/\.gguf$/i, "");
 }
 
-const NOT_A_QUANT = /mmproj|imatrix/i;
+// "imatrix.gguf", "m.imatrix.gguf", "m-imatrix.gguf". A quant in the name makes it a
+// model made with one: "DeepSeek-V4-Flash-IQ2XXS-…-imatrix.gguf" is 87 GB of model.
+const IMATRIX_NAME = /^imatrix|[-_.]imatrix(?:[-_.](?:data|file|legacy|gguf|dat))*\.gguf$/i;
+const QUANT_IN_NAME = /(?:^|[-_.])(?:i?q\d|tq\d|bf16|f16|mxfp|nvfp)/i;
+
+/** A projector or an importance matrix by name. The header has the last word (headerKind.ts). */
+function notAQuant(path: string): boolean {
+  const base = path.split("/").pop() ?? path;
+  return /mmproj/i.test(base) || (IMATRIX_NAME.test(base) && !QUANT_IN_NAME.test(base));
+}
 
 /** Not a model by name: a projector, an importance matrix, an MTP head or a
  * DFlash/DSpark/EAGLE3 draft. For lists that only show models (web/app.ts). */
 export function isAuxiliary(path: string): boolean {
   const kind = auxKind(path);
   // "…-MTP-Q4_K_M" mid-name is a model that keeps its head; a lone head is "mtp-…" or in "MTP/".
-  return NOT_A_QUANT.test(path) || (kind === "mtp" ? /(^|\/)mtp[-_.]/i.test(path) : kind != null);
+  return notAQuant(path) || (kind === "mtp" ? /(^|\/)mtp[-_.]/i.test(path) : kind != null);
 }
 
 const LATER_SHARD = /-0000[2-9]-of-|-000[1-9]\d-of-|-00[1-9]\d\d-of-/i;
@@ -37,6 +47,23 @@ export const TABLE_TAG: ChipTag = {
   tooltip: "N-gram table: a shared part of this repo's models, not a model itself.",
 };
 
+const hfTag = (k: "mtp" | "dflash" | "dspark"): ChipTag => ({ label: HF_AUX_KINDS[k].label, tooltip: HF_AUX_KINDS[k].tooltips.standalone });
+
+/** The badge for each kind of file the header shows is not a model (headerKind.ts). */
+export const NOT_MODEL_TAGS: Record<NotModelKind, ChipTag> = {
+  table: TABLE_TAG,
+  mtp: hfTag("mtp"),
+  dflash: hfTag("dflash"),
+  dspark: hfTag("dspark"),
+  eagle3: { label: "EAGLE3", tooltip: "EAGLE3 draft model: an auxiliary model that speeds up inference through speculative decoding, not a standalone model." },
+  draft: { label: "DRAFT", tooltip: "Draft model: an auxiliary model that speeds up inference through speculative decoding, not a standalone model." },
+  adapter: { label: "LORA", tooltip: "LoRA adapter: changes to a model, loaded on top of it, not a standalone model." },
+  cvector: { label: "CVEC", tooltip: "Control vector: steers a model's answers, loaded on top of it, not a standalone model." },
+  mmproj: { label: "MMPROJ", tooltip: "Multimodal projector: lets a model take images or audio, not a standalone model." },
+  imatrix: { label: "IMATRIX", tooltip: "Importance matrix: data used to make quants, not a model." },
+  part: { label: "PART", tooltip: "A part of a model: some of its layers or tensors are in other files." },
+};
+
 const TABLE_NAME = /(?:^|[-_./])(?:n-?gram|engram|ple)(?:[-_./]|$)/i;
 
 /** Lookup tables a repo stores once for all its quants, largest (closest to the
@@ -49,7 +76,7 @@ export function tableFiles(files: RepoFile[]): string[] {
   const gap = files.some((f) => /-00001-of-\d{5}\.gguf$/i.test(f.path) && shardNames(f.path).some((s) => !have.has(s)));
   if (!gap) return [];
   return files
-    .filter((f) => /\.gguf$/i.test(f.path) && !/-\d{5}-of-\d{5}\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && TABLE_NAME.test(f.path))
+    .filter((f) => /\.gguf$/i.test(f.path) && !/-\d{5}-of-\d{5}\.gguf$/i.test(f.path) && !notAQuant(f.path) && TABLE_NAME.test(f.path))
     .toSorted((a, b) => (b.size ?? 0) - (a.size ?? 0))
     .map((f) => f.path);
 }
@@ -80,7 +107,7 @@ export interface ChipFiles {
  * names but are a few hundred MB. Chips Hugging Face badges itself never get
  * here (content.ts skips them). */
 export function mapChipFiles(labels: string[], files: { path: string; size?: number | null }[]): ChipFiles {
-  const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && !LATER_SHARD.test(f.path));
+  const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !notAQuant(f.path) && !LATER_SHARD.test(f.path));
   const tags = auxTags(ggufs.map((f) => ({ path: f.path, sizeBytes: f.size ?? 0, level: "" })));
   const tables = tableFiles(files);
   const paths = ggufs.map((f) => f.path).filter((p) => !tables.includes(p));
@@ -114,12 +141,13 @@ function modelBytes(path: string, files: { path: string; size?: number | null }[
  * Hugging Face then shows several chips with that label, told apart only by
  * size. Pairs each chip with the file whose size matches the chip's size
  * (Hugging Face rounds to 3 digits, GB = 1e9). Chips without a size or a
- * close-enough file are null: the caller keeps the name-based pick. */
-export function mapChipsBySize(chips: { label: string; gb: number | null }[], files: { path: string; size?: number | null }[]): (string | null)[] {
-  const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !NOT_A_QUANT.test(f.path) && !LATER_SHARD.test(f.path));
+ * close-enough file are null: the caller keeps the name-based pick. A chip
+ * with Hugging Face's badge pairs only with a file that gets one. */
+export function mapChipsBySize(chips: { label: string; gb: number | null; /** Hugging Face put its MTP, DFLASH or DSPARK badge on it. */ badged?: boolean }[], files: { path: string; size?: number | null }[]): (string | null)[] {
+  const ggufs = files.filter((f) => /\.gguf$/i.test(f.path) && !notAQuant(f.path) && !LATER_SHARD.test(f.path));
   const tags = auxTags(ggufs.map((f) => ({ path: f.path, sizeBytes: f.size ?? 0, level: "" })));
   const tables = tableFiles(files);
-  const paths = ggufs.map((f) => f.path).filter((p) => !tags.has(p) && !tables.includes(p));
+  const paths = ggufs.map((f) => f.path).filter((p) => !tables.includes(p) && (!tags.has(p) || tags.get(p)!.byHf));
   const labels = [...new Set(chips.map((c) => c.label))];
   const byLen = [...labels].sort((a, b) => b.length - a.length);
   // A file belongs to the longest label it ends with, else (quant glued to a letter) the longest it ends with plain.
@@ -131,6 +159,7 @@ export function mapChipsBySize(chips: { label: string; gb: number | null }[], fi
     const pairs: { i: number; p: string; d: number }[] = [];
     for (const i of idx) {
       for (const p of cands) {
+        if (tags.has(p) !== !!chips[i].badged) continue;
         const b = modelBytes(p, files);
         if (b == null) continue;
         const d = Math.abs(b / 1e9 - chips[i].gb!);

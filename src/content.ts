@@ -14,11 +14,12 @@ import { getVramStore, rememberVram, savedVram, VRAM_STORE_KEY, type VramStore }
 import { hfRamMib, hfVramMib, pageHardware } from "./hfProfile";
 import { isFirefox } from "./platform";
 import type { ModelFacts } from "./hfHeader";
+import type { NotModelKind } from "./headerKind";
 import { transformerLayers } from "./layers";
 import { tipTable, tipText } from "./tooltip";
 import { CTX_SLIDER_MAX, thinTicks, ctxFromSlider, ctxLabel, getGpu, getSettings, setSettings, sliderFromCtx, ticksHtml, type GpuInfo, type Settings } from "./settings";
-import { mapChipFiles, mapChipsBySize, modelParts, TABLE_TAG, type ChipTag } from "./fileMap";
-import { HF_AUX_LABELS } from "../shared/hfAuxFiles";
+import { mapChipFiles, mapChipsBySize, modelParts, NOT_MODEL_TAGS, type ChipTag } from "./fileMap";
+import { HF_AUX_LABELS, hfAuxRole } from "../shared/hfAuxFiles";
 import { gradeSvg } from "../shared/breadMarks";
 import { escapeHtml, setHtml } from "./trustedHtml";
 import { isRateLimitMessage } from "./rateLimit";
@@ -180,16 +181,30 @@ function repoFromPath(): string | null {
 }
 
 function findChipButtons(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('div[class*="group/gguf"] button')].filter((b) => !b.closest("[inert]") && b.querySelector("span") && !isAuxiliaryChip(b));
+  return [...document.querySelectorAll<HTMLElement>('div[class*="group/gguf"] button')].filter((b) => !b.closest("[inert]") && b.querySelector("span")).filter((b, _, all) => !hfBadge(b) || mayBeModel(b, all));
 }
 
 /** Hugging Face tags chips of files that are not a model by themselves with a
  * badge span before the quant name (<span>MTP</span> BF16 855 MB, also DFLASH
  * and DSPARK): an MTP head or a draft model, not the BF16 model. They are left
- * alone, so only Hugging Face's own tooltip shows on them. */
+ * alone, so only Hugging Face's own tooltip shows on them. It goes by the file's
+ * name, so whole models named "…-MTP-Q4_K_M" have the badge too (mayBeModel). */
 const AUX_BADGES = new Set([...HF_AUX_LABELS, "mmproj", "imatrix"].map((l) => l.toLowerCase()));
-function isAuxiliaryChip(btn: HTMLElement): boolean {
-  return [...btn.querySelectorAll("span")].some((s) => AUX_BADGES.has((s.textContent ?? "").trim().toLowerCase()));
+function hfBadge(btn: HTMLElement): HTMLSpanElement | null {
+  return [...btn.querySelectorAll<HTMLSpanElement>("span:not(.lt-badge)")].find((s) => AUX_BADGES.has((s.textContent ?? "").trim().toLowerCase())) ?? null;
+}
+
+/** A badged chip as big as the models beside it: its header is read to tell.
+ * Hugging Face's own size test (hfAuxFiles.ts hfAuxRole): against the largest
+ * model of the same bit level, else the smallest one. */
+function mayBeModel(btn: HTMLElement, all: HTMLElement[]): boolean {
+  const plain = all.filter((b) => !hfBadge(b));
+  const sizes = (l: HTMLElement[]) => l.map(chipGb).filter((n): n is number => n != null);
+  const level = sizes(plain.filter((b) => b.parentElement === btn.parentElement));
+  const others = sizes(plain);
+  const gb = chipGb(btn);
+  if (gb == null || !others.length) return false;
+  return hfAuxRole(gb, level.length ? Math.max(...level) : Math.min(...others)) !== "standalone";
 }
 
 function chipGb(btn: HTMLElement): number | null {
@@ -199,7 +214,8 @@ function chipGb(btn: HTMLElement): number | null {
 }
 
 function chipLabel(btn: HTMLElement): string {
-  return (btn.querySelector("span:not(.lt-mark):not(.lt-badge)")?.textContent ?? "").trim();
+  const badge = hfBadge(btn);
+  return ([...btn.querySelectorAll("span:not(.lt-mark):not(.lt-badge)")].find((s) => s !== badge)?.textContent ?? "").trim();
 }
 
 /** Hugging Face puts no badge on an EAGLE3 draft, nor on any chip of a repo of
@@ -371,7 +387,7 @@ function updateBar() {
     title = "Reading each quant's header from Hugging Face (only the header, a few MB)";
   } else if (p.chips.length > 0 && total === 0) {
     text = "No standalone model in these files: nothing to check.";
-    title = "Every file here is an MTP head, a DFlash, DSpark or EAGLE3 draft model, or an n-gram table: it runs next to a model, not on its own.";
+    title = "Every file here goes with a model and does not run on its own: a draft model, an MTP head, a LoRA, an n-gram table.";
   } else if (p.ready && p.armed) {
     const failed = p.chips.every((c) => c.state === "error" || c.state === "skipped");
     const limited = p.chips.find((c) => c.state === "error" && isRateLimitMessage(c.error))?.error;
@@ -674,9 +690,15 @@ async function mapChips(p: PageState): Promise<boolean> {
   const listing = await repoListing(p);
   p.sha = listing.sha;
   const { models, drafts } = mapChipFiles(p.chips.map((c) => c.label), listing.files);
-  const bySize = mapChipsBySize(p.chips.map((c) => ({ label: c.label, gb: c.gb })), listing.files);
+  const bySize = mapChipsBySize(p.chips.map((c) => ({ label: c.label, gb: c.gb, badged: !!hfBadge(c.button) })), listing.files);
   p.chips.forEach((c, i) => {
-    c.file = bySize[i] ?? models.get(c.label) ?? null;
+    const badged = !!hfBadge(c.button);
+    c.file = bySize[i] ?? (badged ? null : models.get(c.label)) ?? null;
+    // Hugging Face's badge says what it is, and no file is clearly the one.
+    if (badged && !c.file) {
+      c.state = "skipped";
+      return;
+    }
     if (c.file) c.parts = modelParts(c.file, listing.files);
     const tag = c.file ? undefined : drafts.get(c.label);
     if (!tag) return;
@@ -695,13 +717,13 @@ async function runChip(p: PageState, c: Chip, force: boolean, cacheOnly = false)
     return;
   }
   try {
-    const res = await ask<{ facts: ModelFacts | null; table?: boolean }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
+    const res = await ask<{ facts: ModelFacts | null; kind?: NotModelKind }>({ type: "facts", repo: p.repo, file: c.file, parts: c.parts, sha: p.sha, force, cacheOnly }, (prog: { shard: number; shards: number; fetchedBytes: number }) => {
       c.progress = `${(prog.fetchedBytes / 1048576).toFixed(0)} MB${prog.shards > 1 ? ` · part ${prog.shard}/${prog.shards}` : ""}`;
     });
-    if (res.table) {
-      // The header says so, whatever the file is called (hfHeader.ts onlyLookupTables).
+    if (res.kind) {
+      // The header says so, whatever the file is called (headerKind.ts).
       c.state = "skipped";
-      badgeChip(c, TABLE_TAG);
+      if (!hfBadge(c.button)) badgeChip(c, NOT_MODEL_TAGS[res.kind]);
       renderChip(c);
       return;
     }

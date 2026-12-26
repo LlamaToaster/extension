@@ -6,6 +6,7 @@ import { primaryGpu, readHelper, type HelperReading } from "./helper";
 // costs no download.
 
 import { HeaderError, readModelFacts, shownError, type ModelFacts } from "./hfHeader";
+import type { NotModelKind } from "./headerKind";
 import { rateLimitError } from "./rateLimit";
 import { readRam, type RamReading } from "./hardware";
 import { sidebarAction } from "./platform";
@@ -39,16 +40,18 @@ void applyDock();
 // Bumped when ModelFacts gained mtpLayers: an entry cached without it would read
 // as "no MTP head" for a quant that keeps one. 3: the breakdown keeps the MTP
 // head and the engram (per_layer_token_embd) apart from the weights it places. 4: the
-// breakdown records weights stored with a weight scale.
-const FACTS_VERSION = 4;
+// breakdown records weights stored with a weight scale. 5: drafts, LoRAs and parts of a model
+// are told by the header (headerKind.ts); an older entry may hold one as a model.
+const FACTS_VERSION = 5;
 const MAX_CACHED = 400;
 
 interface CachedFacts {
   v: number;
   key: string;
   at: number;
-  /** Null for a file that holds only lookup tables (hfHeader.ts onlyLookupTables). */
+  /** Null for a file that is not a model by itself; kind says what it is (headerKind.ts). */
   facts: ModelFacts | null;
+  kind?: NotModelKind;
 }
 
 const factsKey = (repo: string, file: string, sha: string | null) => `facts:${repo}/${file}@${sha ?? "main"}`;
@@ -59,8 +62,8 @@ async function cachedFacts(key: string): Promise<CachedFacts | null> {
   return c && c.v === FACTS_VERSION ? c : null;
 }
 
-async function storeFacts(key: string, facts: ModelFacts | null): Promise<void> {
-  await chrome.storage.local.set({ [key]: { v: FACTS_VERSION, key, at: Date.now(), facts } satisfies CachedFacts });
+async function storeFacts(key: string, facts: ModelFacts | null, kind?: NotModelKind): Promise<void> {
+  await chrome.storage.local.set({ [key]: { v: FACTS_VERSION, key, at: Date.now(), facts, ...(kind ? { kind } : {}) } satisfies CachedFacts });
   const all = await chrome.storage.local.get(null);
   const keys = Object.keys(all).filter((k) => k.startsWith("facts:"));
   if (keys.length > MAX_CACHED) {
@@ -141,19 +144,23 @@ chrome.runtime.onConnect.addListener((port) => {
         const key = factsKey(req.repo, req.file, req.sha);
         const hit = req.force ? null : await cachedFacts(key);
         if (hit || req.cacheOnly) {
-          send({ id: req.id, ok: true, result: { facts: hit?.facts ?? null, table: hit != null && hit.facts == null, cached: true } });
+          send({ id: req.id, ok: true, result: { facts: hit?.facts ?? null, kind: hit?.kind, cached: true } });
           return;
         }
+        let kind: NotModelKind | undefined;
         const facts = await readModelFacts(req.repo, req.file, {
           revision: req.sha ?? "main",
           parts: req.parts,
           onProgress: (p) => send({ id: req.id, progress: p }),
         }).catch((err) => {
-          if (err instanceof HeaderError && err.reason === "table") return null;
+          if (err instanceof HeaderError && err.kind) {
+            kind = err.kind;
+            return null;
+          }
           throw err;
         });
-        await storeFacts(key, facts);
-        send({ id: req.id, ok: true, result: { facts, table: facts == null, cached: false } });
+        await storeFacts(key, facts, kind);
+        send({ id: req.id, ok: true, result: { facts, kind, cached: false } });
       }
     } catch (err) {
       const message = shownError(err);

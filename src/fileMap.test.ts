@@ -57,6 +57,17 @@ describe("mapChipFiles", () => {
     expect(modelParts("m-Q4_K-00001-of-00002.gguf", [f("m-Q4_K-00001-of-00002.gguf")])).toEqual(["m-Q4_K-00001-of-00002.gguf", "m-Q4_K-00002-of-00002.gguf"]);
   });
 
+  it("a quant made with an imatrix is a model, an imatrix is not", () => {
+    const files = [f("DeepSeek-V4-Flash-Q2_K-imatrix.gguf", 9000), f("DeepSeek-V4-Flash-imatrix.gguf", 10), f("m.imatrix.gguf", 10), f("NEO-IMATRIX-MAX.Q4_K_M.gguf", 9000)];
+    const { models } = mapChipFiles(["Q2_K-imatrix", "Q4_K_M", "imatrix"], files);
+    expect([...models.values()].sort()).toEqual(["DeepSeek-V4-Flash-Q2_K-imatrix.gguf", "NEO-IMATRIX-MAX.Q4_K_M.gguf"]);
+  });
+
+  it("a chip with Hugging Face's MTP badge pairs with the model that has MTP in its name", () => {
+    const files = [f("m-Q4_K_M.gguf", 20e9), f("m-MTP-Q4_K_M.gguf", 20.3e9), f("mtp-m-Q4_K_M.gguf", 1e9)];
+    expect(mapChipsBySize([{ label: "Q4_K_M", gb: 20 }, { label: "Q4_K_M", gb: 20.3, badged: true }], files)).toEqual(["m-Q4_K_M.gguf", "m-MTP-Q4_K_M.gguf"]);
+  });
+
   it("EAGLE3 drafts get our badge; a model named -MTP- stays a model", () => {
     expect(mapChipFiles(["F16"], [f("Qwen3-8B-speculator.eagle3-F16.gguf")]).drafts.get("F16")?.label).toBe("EAGLE3");
     expect(mapChipFiles(["Q4_K_M"], [f("Qwen3.6-27B-MTP-Q4_K_M.gguf")]).models.get("Q4_K_M")).toBe("Qwen3.6-27B-MTP-Q4_K_M.gguf");
