@@ -153,9 +153,8 @@ export function mapChipsBySize(chips: { label: string; gb: number | null; /** Hu
   // A file belongs to the longest label it ends with, else (quant glued to a letter) the longest it ends with plain.
   const owner = (p: string) => byLen.find((l) => matches(p, l)) ?? byLen.find((l) => stem(p).toLowerCase().endsWith(l.toLowerCase()));
   const result: (string | null)[] = chips.map(() => null);
-  for (const label of labels) {
-    const idx = chips.flatMap((c, i) => (c.label === label && c.gb != null ? [i] : []));
-    const cands = paths.filter((p) => owner(p) === label);
+  const used = new Set<string>();
+  const pair = (idx: number[], cands: string[]) => {
     const pairs: { i: number; p: string; d: number }[] = [];
     for (const i of idx) {
       for (const p of cands) {
@@ -167,13 +166,16 @@ export function mapChipsBySize(chips: { label: string; gb: number | null; /** Hu
       }
     }
     pairs.sort((a, b) => a.d - b.d);
-    const used = new Set<string>();
     for (const { i, p } of pairs) {
       if (result[i] || used.has(p)) continue;
       result[i] = p;
       used.add(p);
     }
-  }
+  };
+  const open = (label: string) => chips.flatMap((c, i) => (c.label === label && c.gb != null && !result[i] ? [i] : []));
+  for (const label of labels) pair(open(label), paths.filter((p) => owner(p) === label));
+  // Hugging Face takes the last quant anywhere in the name ("…-F16-chat-v2.gguf" is F16).
+  for (const label of byLen) pair(open(label), paths.filter((p) => !used.has(p) && stem(p).toLowerCase().includes(label.toLowerCase())));
   return result;
 }
 

@@ -70,6 +70,13 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ blocks: null, mtpBlocks: null }))).toBeNull();
   });
 
+  it("a looped model stores the blocks it repeats once, T5 has two stacks, BERT has no output_norm", () => {
+    const ends = [t("token_embd.weight", 8, 8), t("output_norm.weight", 8)];
+    expect(notModelKind(h({ architecture: "inkling2", blocks: 48, mtpBlocks: null, tensors: [...ends, t("blk.0.attn_q.weight", 8, 8)] }))).toBeNull();
+    expect(notModelKind(h({ architecture: "t5", blocks: 1, mtpBlocks: null, tensors: [t("token_embd.weight", 8, 8), t("enc.blk.0.attn_q.weight", 8, 8), t("dec.blk.0.attn_q.weight", 8, 8)] }))).toBeNull();
+    expect(notModelKind(h({ architecture: "bert", blocks: 1, mtpBlocks: null, tensors: [t("token_embd.weight", 8, 8), t("blk.0.attn_q.weight", 8, 8)] }))).toBeNull();
+  });
+
   it("goes by architecture and type", () => {
     expect(notModelKind(h({ architecture: "dflash" }), "drafter.gguf")).toBe("dflash");
     expect(notModelKind(h({ architecture: "dflash" }), "dspark-m-Q8_0.gguf")).toBe("dspark");
@@ -89,6 +96,9 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ blocks: null, mtpBlocks: null, tensors: [mtp] }))).toBe("mtp");
     expect(notModelKind(h({ tensors: [b0] }))).toBe("part");
     expect(notModelKind(h({ tensors: [embd] }))).toBe("part");
+    // Slices of the network with one of its ends.
+    expect(notModelKind(h({ tensors: [embd, b0] }))).toBe("part");
+    expect(notModelKind(h({ tensors: [h({}).tensors[2], t("output_norm.weight", 8)] }))).toBe("part");
     // Another engine's names: no telling.
     expect(notModelKind(h({ architecture: "acestep-dit", type: null, tensors: [t("layers.0.self_attn.q_proj.weight", 8, 8)] }))).toBeNull();
   });

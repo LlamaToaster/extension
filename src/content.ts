@@ -208,7 +208,9 @@ function mayBeModel(btn: HTMLElement, all: HTMLElement[]): boolean {
 }
 
 function chipGb(btn: HTMLElement): number | null {
-  const m = /(\d+(?:\.\d+)?)\s*(KB|MB|GB|TB)/i.exec(btn.textContent ?? "");
+  // One span at a time: the chip's text as a whole reads "F16165 GB".
+  const size = /^\s*(\d+(?:\.\d+)?)\s*(KB|MB|GB|TB)\s*$/i;
+  const m = [...btn.querySelectorAll("span")].map((el) => size.exec(el.textContent ?? "")).find((x) => x != null);
   if (!m) return null;
   return Number(m[1]) * ({ kb: 1e-6, mb: 1e-3, gb: 1, tb: 1e3 } as Record<string, number>)[m[2].toLowerCase()];
 }
