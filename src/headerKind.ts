@@ -66,10 +66,13 @@ function partKind(h: HeaderFacts): NotModelKind | null {
   if (own == null || own <= 0 || !(inFile.size > 0 || names.some((n) => n.startsWith("token_embd.")))) return null;
   // token_embd, but the blocks under another name ("layers.0.…").
   if (inFile.size === 0 && names.some((n) => /(?:^|\.)\d+\./.test(n))) return null;
+  // One block shared by every layer (ALBERT, in Kokoro), or a static embedding
+  // model: a table and nothing else.
+  if (names.some((n) => n.startsWith("token_embd.")) && (inFile.size === 0 ? own === 1 : inFile.size === 1 && inFile.has(0))) return null;
   let missing = false;
   for (let i = 0; i < own; i++) if (!inFile.has(i)) missing = true;
   const start = names.some((n) => n.startsWith("token_embd."));
-  const end = names.some((n) => /(?:^|\.)output_norm\./.test(n));
+  const end = names.some((n) => /(?:^|\.)output(?:_norm)?\./.test(n));
   return missing && (inFile.size === 0 || !(start && end)) ? "part" : null;
 }
 

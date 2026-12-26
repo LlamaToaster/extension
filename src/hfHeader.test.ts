@@ -77,6 +77,16 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ architecture: "bert", blocks: 1, mtpBlocks: null, tensors: [t("token_embd.weight", 8, 8), t("blk.0.attn_q.weight", 8, 8)] }))).toBeNull();
   });
 
+  it("whole models with fewer blocks than they count", () => {
+    const embd = t("token_embd.weight", 8, 8);
+    const blk = (i: number) => t(`blk.${i}.attn_q.weight`, 8, 8);
+    // HRM-Text: 12 stored blocks run 48 times, and no output_norm.
+    expect(notModelKind(h({ architecture: "hrm_text", blocks: 48, mtpBlocks: null, tensors: [embd, blk(0), blk(1), t("output.weight", 8, 8)] }))).toBeNull();
+    // Kokoro: one block for all 12 layers.
+    expect(notModelKind(h({ architecture: "kokoro", blocks: 12, mtpBlocks: null, tensors: [embd, blk(0)] }))).toBeNull();
+    expect(notModelKind(h({ architecture: "static-embedding", blocks: 1, mtpBlocks: null, tensors: [embd] }))).toBeNull();
+  });
+
   it("an MTP head counted among the blocks is a head", () => {
     const ends = [t("token_embd.weight", 8, 8), t("output_norm.weight", 8)];
     expect(notModelKind(h({ architecture: "iquest_q1", blocks: 89, mtpBlocks: null, tensors: [...ends, t("blk.88.nextn.eh_proj.weight", 8, 8), t("blk.88.attn_q.weight", 8, 8)] }))).toBe("mtp");
@@ -109,7 +119,7 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ tensors: [b0] }))).toBe("part");
     expect(notModelKind(h({ tensors: [embd] }))).toBe("part");
     // Slices of the network with one of its ends.
-    expect(notModelKind(h({ tensors: [embd, b0] }))).toBe("part");
+    expect(notModelKind(h({ blocks: 5, tensors: [embd, b0, t("blk.1.attn_q.weight", 8, 8)] }))).toBe("part");
     expect(notModelKind(h({ tensors: [h({}).tensors[2], t("output_norm.weight", 8)] }))).toBe("part");
     // Both ends and not one block between them.
     expect(notModelKind(h({ tensors: [embd, t("output_norm.weight", 8)] }))).toBe("part");
