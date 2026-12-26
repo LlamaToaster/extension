@@ -26,6 +26,10 @@ describe("onlyLookupTables", () => {
     expect(onlyLookupTables([t("per_layer_token_embd.weight", 8, 262144), t("token_embd.weight", 8, 262144), t("output_norm.weight", 8)])).toBe(false);
   });
 
+  it("a network's matrices written as one long row are not tables", () => {
+    expect(onlyLookupTables([t("model.diffusion_model.emb_in.proj_out.weight", 39321600, 1), t("model.diffusion_model.blocks.0.attn.norm.weight", 128)])).toBe(false);
+  });
+
   it("an engram adapter, tables with the network that reads them, is not a bare table", () => {
     expect(onlyLookupTables([t("engram.table.6.0", 32, 16384), t("engram.hidden_key.6", 1024, 64), t("engram.value.6", 64, 1024)])).toBe(false);
   });
@@ -125,6 +129,10 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ tensors: [embd, t("output_norm.weight", 8)] }))).toBe("part");
     // The blocks are there, named another way.
     expect(notModelKind(h({ architecture: "qwen3.5-flash", tensors: [embd, t("layers.0.mlp.fc.weight", 8, 8)] }))).toBeNull();
+    // One set of weights for every layer (BDH).
+    expect(notModelKind(h({ architecture: "bdh", tensors: [embd, t("output.weight", 8, 8), t("bdh.encoder", 8, 8, 4)] }))).toBeNull();
+    // The embeddings of a model split by layers, with the output's extra tensors.
+    expect(notModelKind(h({ architecture: "deepseek4", tensors: [embd, t("output_hc_fn.weight", 8, 4)] }))).toBe("part");
     // Another engine's names: no telling.
     expect(notModelKind(h({ architecture: "acestep-dit", type: null, tensors: [t("layers.0.self_attn.q_proj.weight", 8, 8)] }))).toBeNull();
   });
