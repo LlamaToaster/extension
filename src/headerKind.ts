@@ -50,7 +50,11 @@ function partKind(h: HeaderFacts): NotModelKind | null {
   const inFile = new Set(names.flatMap((n) => /^(?:(?:enc|dec)\.)?blk\.(\d+)\./.exec(n)?.[1] ?? []).map(Number));
   const own = h.blocks != null ? h.blocks - (h.mtpBlocks ?? 0) : null;
   // A lone head: the last blocks and none of the model's own, or nothing but mtp tensors.
-  const ownInFile = own == null ? inFile.has(0) : [...inFile].some((i) => i < own);
+  // A file may count its head among the blocks (iquest_q1): blocks with nextn
+  // tensors, and no others, are a head all the same.
+  const heads = new Set(names.flatMap((n) => /^blk\.(\d+)\.nextn\./.exec(n)?.[1] ?? []).map(Number));
+  const onlyHeads = heads.size > 0 && !inFile.has(0) && [...inFile].every((i) => heads.has(i));
+  const ownInFile = !onlyHeads && (own == null ? inFile.has(0) : [...inFile].some((i) => i < own));
   if (!ownInFile) {
     if (names.some((n) => /^dspark\./.test(n)) && names.every((n) => /^dspark\./.test(n) || HEAD_HELPER.test(n))) return "dspark";
     const lastBlocks = inFile.size > 0 && (own != null || names.some((n) => MTP_TENSOR.test(n)));
@@ -60,11 +64,16 @@ function partKind(h: HeaderFacts): NotModelKind | null {
   // Loop) stores the blocks it repeats once. A part lacks an end of the network
   // too. Other engines (acestep, VAEs) name tensors their own way: no telling.
   if (own == null || own <= 0 || !(inFile.size > 0 || names.some((n) => n.startsWith("token_embd.")))) return null;
+  // token_embd, but the blocks under another name ("layers.0.…").
+  if (inFile.size === 0 && names.some((n) => /(?:^|\.)\d+\./.test(n))) return null;
+  // One block shared by every layer (ALBERT, in Kokoro), or a static embedding
+  // model: a table and nothing else.
+  if (names.some((n) => n.startsWith("token_embd.")) && (inFile.size === 0 ? own === 1 : inFile.size === 1 && inFile.has(0))) return null;
   let missing = false;
   for (let i = 0; i < own; i++) if (!inFile.has(i)) missing = true;
   const start = names.some((n) => n.startsWith("token_embd."));
-  const end = names.some((n) => /(?:^|\.)output_norm\./.test(n));
-  return missing && !(start && end) ? "part" : null;
+  const end = names.some((n) => /(?:^|\.)output(?:_norm)?\./.test(n));
+  return missing && (inFile.size === 0 || !(start && end)) ? "part" : null;
 }
 
 /** Null for a model (or anything this can't tell from one). */
@@ -72,14 +81,16 @@ export function notModelKind(h: HeaderFacts, path = ""): NotModelKind | null {
   const arch = (h.architecture ?? "").toLowerCase();
   const type = (h.type ?? "").toLowerCase();
   if (type === "imatrix" || arch === "imatrix") return "imatrix";
-  if (/^(?:mmproj|projector|clip-vision)$/.test(type) || arch === "clip" || /(?:^|[-_])(?:mmproj|projector)$/.test(arch)) return "mmproj";
-  if (type === "adapter") return "adapter";
+  if (/^(?:mmproj|projector|clip-vision)$/.test(type) || arch === "clip" || /(?:^|[-_])(?:mmproj|projector|proj)$|^clipproj$/.test(arch)) return "mmproj";
+  if (type === "adapter" || /[-_]lora$/.test(arch)) return "adapter";
   if (arch === "controlvector") return "cvector";
   if (/dspark/.test(arch)) return "dspark";
   if (/dflash|dfly/.test(arch)) return /dspark/i.test(path) ? "dspark" : "dflash";
   if (/^eagle-?3/.test(arch)) return "eagle3";
-  if (type === "mtp" || /[-_]mtp(?:[-_]|$)/.test(arch) || /-assistant$/.test(arch)) return "mtp";
-  if (type === "drafter" || type === "draft" || /[-_]draft(?:er)?$/.test(arch)) return "draft";
+  if (/^eagle-?\d/.test(arch)) return "draft";
+  if (/[-_]assistant$/.test(arch) && /dflash/i.test(path)) return "dflash";
+  if (type === "mtp" || /[-_]mtp(?:[-_]|$)/.test(arch) || /[-_]assistant$/.test(arch)) return "mtp";
+  if (type === "drafter" || type === "draft" || /[-_]draft(?:er|[-_]head)?$/.test(arch)) return "draft";
   if (onlyLookupTables(h.tensors)) return "table";
   return partKind(h);
 }
