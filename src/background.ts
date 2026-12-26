@@ -47,18 +47,19 @@ interface CachedFacts {
   v: number;
   key: string;
   at: number;
-  facts: ModelFacts;
+  /** Null for a file that holds only lookup tables (hfHeader.ts onlyLookupTables). */
+  facts: ModelFacts | null;
 }
 
 const factsKey = (repo: string, file: string, sha: string | null) => `facts:${repo}/${file}@${sha ?? "main"}`;
 
-async function cachedFacts(key: string): Promise<ModelFacts | null> {
+async function cachedFacts(key: string): Promise<CachedFacts | null> {
   const got = await chrome.storage.local.get(key);
   const c = got[key] as CachedFacts | undefined;
-  return c && c.v === FACTS_VERSION ? c.facts : null;
+  return c && c.v === FACTS_VERSION ? c : null;
 }
 
-async function storeFacts(key: string, facts: ModelFacts): Promise<void> {
+async function storeFacts(key: string, facts: ModelFacts | null): Promise<void> {
   await chrome.storage.local.set({ [key]: { v: FACTS_VERSION, key, at: Date.now(), facts } satisfies CachedFacts });
   const all = await chrome.storage.local.get(null);
   const keys = Object.keys(all).filter((k) => k.startsWith("facts:"));
@@ -140,16 +141,19 @@ chrome.runtime.onConnect.addListener((port) => {
         const key = factsKey(req.repo, req.file, req.sha);
         const hit = req.force ? null : await cachedFacts(key);
         if (hit || req.cacheOnly) {
-          send({ id: req.id, ok: true, result: { facts: hit, cached: true } });
+          send({ id: req.id, ok: true, result: { facts: hit?.facts ?? null, table: hit != null && hit.facts == null, cached: true } });
           return;
         }
         const facts = await readModelFacts(req.repo, req.file, {
           revision: req.sha ?? "main",
           parts: req.parts,
           onProgress: (p) => send({ id: req.id, progress: p }),
+        }).catch((err) => {
+          if (err instanceof HeaderError && err.reason === "table") return null;
+          throw err;
         });
         await storeFacts(key, facts);
-        send({ id: req.id, ok: true, result: { facts, cached: false } });
+        send({ id: req.id, ok: true, result: { facts, table: facts == null, cached: false } });
       }
     } catch (err) {
       const message = shownError(err);

@@ -8,7 +8,7 @@
 // sizes are summed over all of them. Only header bytes are downloaded, never
 // weights: the read stops at the end of the tensor list.
 
-import { buildTensorLayerBreakdown, parseGgufInfo, rowTablesReadLazily, type TensorSize } from "../shared/gguf";
+import { buildTensorLayerBreakdown, parseGgufInfo, rowTableKind, rowTablesReadLazily, type TensorSize } from "../shared/gguf";
 import type { KvLayout, TensorLayerBreakdown } from "../shared/vramEstimate";
 import { shardNames } from "./fileMap";
 import { rateLimitError } from "./rateLimit";
@@ -66,7 +66,7 @@ export function shownError(err: unknown): string {
 }
 
 export class HeaderError extends Error {
-  constructor(message: string, readonly reason: "gated" | "not_found" | "not_gguf" | "too_large" | "http" | "unsupported" | "rate_limited") {
+  constructor(message: string, readonly reason: "table" | "gated" | "not_found" | "not_gguf" | "too_large" | "http" | "unsupported" | "rate_limited") {
     super(message);
   }
 }
@@ -75,11 +75,31 @@ const GGUF_TYPE_SIZE: Record<number, number> = { 0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5
 
 class NeedMore extends Error {}
 
+// More rows than any vocabulary has (the largest are a few hundred thousand
+// tokens): only an n-gram hash table is this long. The published ones have
+// 40 to 770 million rows.
+const NGRAM_ROWS_MIN = 2 ** 21;
+// What may lie beside a table: hash primes, offsets, a token map (129 280 entries).
+const TABLE_HELPER_MAX = 2 ** 20;
+const NETWORK_TENSOR = /^(?:blk\.|output|(?:model\.)?(?:language_model\.)?layers\.)/;
+
+/** Whether a file holds lookup tables and no network: an engram or per-layer
+ * embedding table kept apart from its model (llama.cpp's --ple). Some come with
+ * the model's token_embd or a few small helper tensors; a model has blocks.
+ * Judged by the tensors alone. File names don't tell ("…-Engram-Q2_K" is also a
+ * whole model), nor does the metadata (some tables say general.type "model"
+ * and carry its block_count), and the tensor's name differs by converter. */
+export function onlyLookupTables(tensors: { name: string; dims: number[] }[]): boolean {
+  const isTable = (t: { name: string; dims: number[] }) => rowTableKind(t.name, undefined, undefined) != null || (t.dims.length > 1 && Math.max(...t.dims) > NGRAM_ROWS_MIN);
+  const besideTable = (t: { name: string; dims: number[] }) => t.name.startsWith("token_embd.") || (!NETWORK_TENSOR.test(t.name) && t.dims.reduce((n, d) => n * d, 1) <= TABLE_HELPER_MAX);
+  return tensors.some(isTable) && tensors.every((t) => isTable(t) || besideTable(t));
+}
+
 interface TensorWalk {
   /** Byte length of the header (metadata + tensor info, padded to alignment). */
   headerEnd: number;
   architecture: string | null;
-  tensors: { name: string; offset: number; rows: number }[];
+  tensors: { name: string; offset: number; rows: number; dims: number[] }[];
 }
 
 /** Walks the header in `buf`; "more" when the buffer ends inside it. */
@@ -146,16 +166,16 @@ function walkHeader(buf: Uint8Array): TensorWalk | "more" | null {
         o += sz;
       }
     }
-    const tensors: { name: string; offset: number; rows: number }[] = [];
+    const tensors: TensorWalk["tensors"] = [];
     for (let i = 0; i < nTensors; i++) {
       const name = str();
       const nd = u32();
       if (nd > 8) return null;
       // The last dimension is the row count (rowTableKind compares it).
-      let rows = 0;
-      for (let d = 0; d < nd; d++) rows = u64();
+      const dims: number[] = [];
+      for (let d = 0; d < nd; d++) dims.push(u64());
       skip(4);
-      tensors.push({ name, offset: u64(), rows });
+      tensors.push({ name, offset: u64(), rows: dims.at(-1) ?? 0, dims });
     }
     return { headerEnd: Math.ceil(o / alignment) * alignment, architecture, tensors };
   } catch (err) {
@@ -260,6 +280,7 @@ export async function readModelFacts(
   let fetched = 0;
   let totalBytes = 0;
   const allTensors: TensorSize[] = [];
+  const walked: TensorWalk["tensors"] = [];
   let first: ShardHeader | null = null;
 
   for (const [i, shard] of shards.entries()) {
@@ -275,6 +296,7 @@ export async function readModelFacts(
     );
     if (i === 0) first = h;
     totalBytes += h.size;
+    walked.push(...h.walk.tensors);
     // Each tensor's stored length is the gap to the next offset; the last one
     // runs to the end of this shard's data section.
     const dataBytes = h.size - h.walk.headerEnd;
@@ -285,6 +307,7 @@ export async function readModelFacts(
     }
   }
   if (!first) throw new HeaderError("No shards", "not_gguf");
+  if (onlyLookupTables(walked)) throw new HeaderError("A lookup table, not a model", "table");
 
   // The app's own parser on shard 1's bytes, served from memory.
   let pos = 0;

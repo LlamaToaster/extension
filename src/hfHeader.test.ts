@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { onlyLookupTables, readModelFacts } from "./hfHeader";
+
+const t = (name: string, ...dims: number[]) => ({ name, dims });
+
+describe("onlyLookupTables", () => {
+  it("knows a table file by its tensors, whatever the converter named them", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 256, 768022850)])).toBe(true);
+    expect(onlyLookupTables([t("blk.1.engram_embd.weight", 256, 384006168), t("blk.14.engram_embd.weight", 256, 384016682)])).toBe(true);
+    expect(onlyLookupTables([t("model.layers.1.engram_layer.embedding.weight", 96, 164994380)])).toBe(true);
+    // Stored transposed.
+    expect(onlyLookupTables([t("some.table", 320001536, 128)])).toBe(true);
+    // Gemma's per-layer embeddings: one row per token, known by name.
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 8960, 262144)])).toBe(true);
+  });
+
+  it("allows the token embeddings and small helpers beside the table", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 160, 320001536), t("token_embd.weight", 2560, 248320)])).toBe(true);
+    expect(onlyLookupTables([t("ple.weight", 160, 320001536), t("ple.layer_multipliers", 3), t("ple.ngram_heads_offsets", 16)])).toBe(true);
+    expect(onlyLookupTables([t("engram.meta.token_map", 129280), t("engram.meta.primes", 8, 3, 2), t("blk.1.engram_embed.weight", 256, 384006168), t("blk.1.engram_embed.scale", 8, 384006168)])).toBe(true);
+  });
+
+  it("a tiny test model with a table is still a model", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 8, 262144), t("token_embd.weight", 8, 262144), t("blk.0.attn_q.weight", 8, 8)])).toBe(false);
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 8, 262144), t("token_embd.weight", 8, 262144), t("output_norm.weight", 8)])).toBe(false);
+  });
+
+  it("an engram adapter, tables with the network that reads them, is not a bare table", () => {
+    expect(onlyLookupTables([t("engram.table.6.0", 32, 16384), t("engram.hidden_key.6", 1024, 64), t("engram.value.6", 64, 1024)])).toBe(false);
+  });
+
+  it("a model that keeps its table inside is a model", () => {
+    expect(onlyLookupTables([t("per_layer_token_embd.weight", 128, 160003584), t("token_embd.weight", 2048, 248320), t("blk.0.attn_q.weight", 2048, 2048)])).toBe(false);
+    expect(onlyLookupTables([t("token_embd.weight", 2048, 248320)])).toBe(false);
+    expect(onlyLookupTables([])).toBe(false);
+  });
+});
+
+/** A GGUF header with one string key and the given tensors. */
+function gguf(tensors: { name: string; dims: number[] }[]): Uint8Array<ArrayBuffer> {
+  const out: number[] = [];
+  const u32 = (n: number) => out.push(...new Uint8Array(new Uint32Array([n]).buffer));
+  const u64 = (n: number) => out.push(...new Uint8Array(new BigUint64Array([BigInt(n)]).buffer));
+  const str = (s: string) => { u64(s.length); out.push(...new TextEncoder().encode(s)); };
+  u32(0x46554747); u32(3); u64(tensors.length); u64(1);
+  str("general.type"); u32(8); str("model");
+  for (const x of tensors) { str(x.name); u32(x.dims.length); x.dims.forEach(u64); u32(0); u64(0); }
+  return new Uint8Array(out);
+}
+
+describe("readModelFacts", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reports a table split into parts, the first without tensors, as a table", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      const body = gguf(url.includes("00001-of") ? [] : [t("blk.1.engram_embd.weight", 256, 384006168)]);
+      return new Response(body, { status: 206, headers: { "content-range": `bytes 0-${body.length - 1}/${body.length}` } });
+    });
+    await expect(readModelFacts("a/b", "m-engram-MXFP8-00001-of-00002.gguf")).rejects.toMatchObject({ reason: "table" });
+  });
+});
