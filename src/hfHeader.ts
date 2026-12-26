@@ -285,7 +285,8 @@ export async function readModelFacts(
     );
     if (i === 0) first = h;
     totalBytes += h.size;
-    walked.push(...h.walk.tensors);
+    // Not push(...): a file can list half a million tensors, too many arguments for one call.
+    for (const t of h.walk.tensors) walked.push(t);
     // Each tensor's stored length is the gap to the next offset; the last one
     // runs to the end of this shard's data section.
     const dataBytes = h.size - h.walk.headerEnd;

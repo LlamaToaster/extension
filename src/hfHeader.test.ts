@@ -63,6 +63,12 @@ describe("readModelFacts", () => {
     });
     await expect(readModelFacts("a/b", "m-engram-MXFP8-00001-of-00002.gguf")).rejects.toMatchObject({ reason: "not_model", kind: "table" });
   });
+
+  it("reads a file with hundreds of thousands of tensors", async () => {
+    const body = gguf([t("engram.0.tables", 64, 40000000), ...Array.from({ length: 150_000 }, (_, i) => t(`h${i}`, 1))]);
+    vi.stubGlobal("fetch", async () => new Response(body, { status: 206, headers: { "content-range": `bytes 0-${body.length - 1}/${body.length}` } }));
+    await expect(readModelFacts("a/b", "m.gguf")).rejects.toMatchObject({ reason: "not_model", kind: "table" });
+  });
 });
 
 describe("notModelKind", () => {
