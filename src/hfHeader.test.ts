@@ -77,7 +77,19 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ architecture: "bert", blocks: 1, mtpBlocks: null, tensors: [t("token_embd.weight", 8, 8), t("blk.0.attn_q.weight", 8, 8)] }))).toBeNull();
   });
 
+  it("an MTP head counted among the blocks is a head", () => {
+    const ends = [t("token_embd.weight", 8, 8), t("output_norm.weight", 8)];
+    expect(notModelKind(h({ architecture: "iquest_q1", blocks: 89, mtpBlocks: null, tensors: [...ends, t("blk.88.nextn.eh_proj.weight", 8, 8), t("blk.88.attn_q.weight", 8, 8)] }))).toBe("mtp");
+    expect(notModelKind(h({ architecture: "iquest_q1", blocks: 2, mtpBlocks: null, tensors: [...ends, t("blk.0.attn_q.weight", 8, 8), t("blk.1.nextn.eh_proj.weight", 8, 8)] }))).toBeNull();
+  });
+
   it("goes by architecture and type", () => {
+    for (const [architecture, kind] of [["gemma4_assistant", "mtp"], ["eagle4", "draft"], ["yue2_lora", "adapter"], ["l0xre-draft-head", "draft"], ["clinicdx_audio_proj", "mmproj"]] as const) {
+      expect(notModelKind(h({ architecture, type: null, blocks: null, mtpBlocks: null, tensors: [t("fc.weight", 8, 8)] }))).toBe(kind);
+    }
+  });
+
+  it("goes by architecture and type, more", () => {
     expect(notModelKind(h({ architecture: "dflash" }), "drafter.gguf")).toBe("dflash");
     expect(notModelKind(h({ architecture: "dflash" }), "dspark-m-Q8_0.gguf")).toBe("dspark");
     expect(notModelKind(h({ architecture: "deepseek41-dspark" }))).toBe("dspark");
@@ -101,6 +113,8 @@ describe("notModelKind", () => {
     expect(notModelKind(h({ tensors: [h({}).tensors[2], t("output_norm.weight", 8)] }))).toBe("part");
     // Both ends and not one block between them.
     expect(notModelKind(h({ tensors: [embd, t("output_norm.weight", 8)] }))).toBe("part");
+    // The blocks are there, named another way.
+    expect(notModelKind(h({ architecture: "qwen3.5-flash", tensors: [embd, t("layers.0.mlp.fc.weight", 8, 8)] }))).toBeNull();
     // Another engine's names: no telling.
     expect(notModelKind(h({ architecture: "acestep-dit", type: null, tensors: [t("layers.0.self_attn.q_proj.weight", 8, 8)] }))).toBeNull();
   });
